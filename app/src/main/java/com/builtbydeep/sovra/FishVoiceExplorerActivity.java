@@ -16,6 +16,7 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -32,48 +33,66 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public class FishVoiceExplorerActivity extends AppCompatActivity {
+
+    private static final class LanguageSpec {
+        final String code;
+        final String pillLabel;
+        final String menuLabel;
+
+        LanguageSpec(String code, String pillLabel, String menuLabel) {
+            this.code = code;
+            this.pillLabel = pillLabel;
+            this.menuLabel = menuLabel;
+        }
+    }
 
     private static final class FilterChipSpec {
         final String id;
         final String label;
-        final String sortBy;
-        final String language;
-        final String queryBoost;
-        final String tagFilter;
 
-        FilterChipSpec(String id, String label, String sortBy, String language, String queryBoost, String tagFilter) {
+        FilterChipSpec(String id, String label) {
             this.id = id;
             this.label = label;
-            this.sortBy = sortBy;
-            this.language = language;
-            this.queryBoost = queryBoost;
-            this.tagFilter = tagFilter;
         }
     }
 
-    private final List<FilterChipSpec> primaryChips = new ArrayList<>();
-    private final List<FilterChipSpec> secondaryChips = new ArrayList<>();
+    private static final Set<String> PRO_TAGS = new HashSet<>(Arrays.asList(
+            "professional", "conversational", "narration", "narrative", "clear",
+            "crisp", "educational", "documentary", "announcer", "studio", "calm", "measured"
+    ));
 
-    private String activePrimaryId = "official";
-    private String activeSecondaryId = "all";
+    private final List<LanguageSpec> languages = new ArrayList<>();
+    private final List<FilterChipSpec> trustChips = new ArrayList<>();
+    private final List<FilterChipSpec> genderChips = new ArrayList<>();
+    private final List<FilterChipSpec> moodChips = new ArrayList<>();
+
+    private String activeLangCode = "hi";
+    private String activeTrustId = "official";
+    private String activeGenderId = "all";
+    private String activeMoodId = "any";
+    private boolean favoritesOnly = false;
     private String searchQuery = "";
 
     private EditText etSearch;
     private ImageView btnClearSearch;
+    private TextView btnLanguagePicker;
     private TextView tvCatalogCount;
     private TextView btnFavShortcut;
-    private LinearLayout rowPrimaryChips;
-    private LinearLayout rowSecondaryChips;
+    private LinearLayout rowTrustChips;
+    private LinearLayout rowStyleChips;
     private RecyclerView rvVoices;
     private ProgressBar progressInitial;
     private ProgressBar progressLoadMore;
     private LinearLayout layoutEmpty;
     private TextView tvEmptyMessage;
-    private TextView btnRetry;
+    private TextView btnResetFilters;
 
     private final List<FishVoiceStore.FishVoiceItem> displayedItems = new ArrayList<>();
     private VoiceAdapter adapter;
@@ -107,26 +126,30 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
 
         etSearch = findViewById(R.id.et_search_voices);
         btnClearSearch = findViewById(R.id.btn_clear_search);
+        btnLanguagePicker = findViewById(R.id.btn_language_picker);
         tvCatalogCount = findViewById(R.id.tv_catalog_count);
         btnFavShortcut = findViewById(R.id.btn_fav_shortcut);
-        rowPrimaryChips = findViewById(R.id.row_sort_lang_chips);
-        rowSecondaryChips = findViewById(R.id.row_gender_fav_chips);
+        rowTrustChips = findViewById(R.id.row_trust_chips);
+        rowStyleChips = findViewById(R.id.row_style_chips);
         rvVoices = findViewById(R.id.rv_fish_voices);
         progressInitial = findViewById(R.id.progress_initial);
         progressLoadMore = findViewById(R.id.progress_load_more);
         layoutEmpty = findViewById(R.id.layout_empty_state);
         tvEmptyMessage = findViewById(R.id.tv_empty_message);
-        btnRetry = findViewById(R.id.btn_retry_fetch);
+        btnResetFilters = findViewById(R.id.btn_reset_filters);
 
         findViewById(R.id.btn_back).setOnClickListener(v -> finish());
-        btnRetry.setOnClickListener(v -> reloadCatalog());
+        btnResetFilters.setOnClickListener(v -> resetAllFilters());
+        btnLanguagePicker.setOnClickListener(v -> showLanguageMenu());
+
         btnFavShortcut.setOnClickListener(v -> {
-            activeSecondaryId = "favorites".equals(activeSecondaryId) ? "all" : "favorites";
+            favoritesOnly = !favoritesOnly;
             renderChipSelection();
             reloadCatalog();
         });
 
-        setupChipDefinitions();
+        setupFilterDefinitions();
+        updateLanguagePillLabel();
         renderChipSelection();
         updateFavoriteCounter();
 
@@ -138,9 +161,7 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
         rvVoices.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                if (dy <= 0) return;
-                if ("favorites".equals(activeSecondaryId)) return;
-                if (isFetching || !hasMorePages) return;
+                if (dy <= 0 || favoritesOnly || isFetching || !hasMorePages) return;
                 int visibleCount = lm.getChildCount();
                 int totalCount = lm.getItemCount();
                 int firstVisible = lm.findFirstVisibleItemPosition();
@@ -166,7 +187,7 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                         reloadCatalog();
                     }
                 };
-                mainHandler.postDelayed(searchDebounceRunnable, 380);
+                mainHandler.postDelayed(searchDebounceRunnable, 340);
             }
         });
 
@@ -179,62 +200,176 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
         reloadCatalog();
     }
 
-    private void setupChipDefinitions() {
-        primaryChips.clear();
-        primaryChips.add(new FilterChipSpec("official", "Official 🛡️", "task_count", "", "", ""));
-        primaryChips.add(new FilterChipSpec("hi_official", "Hindi Official 🇮🇳", "task_count", "hi", "", ""));
-        primaryChips.add(new FilterChipSpec("hi", "Hindi All 🇮🇳", "task_count", "hi", "", ""));
-        primaryChips.add(new FilterChipSpec("pa", "Punjabi 🇮🇳", "task_count", "pa", "", ""));
-        primaryChips.add(new FilterChipSpec("en", "English 🇺🇸", "task_count", "en", "", ""));
-        primaryChips.add(new FilterChipSpec("trending", "Trending 🔥", "task_count", "", "", ""));
-        primaryChips.add(new FilterChipSpec("my_voices", "My Voices 🎙️", "created_at", "", "", ""));
-        primaryChips.add(new FilterChipSpec("new", "New ✨", "created_at", "", "", ""));
-        primaryChips.add(new FilterChipSpec("ja", "Japanese 🇯🇵", "task_count", "ja", "", ""));
+    private void setupFilterDefinitions() {
+        languages.clear();
+        languages.add(new LanguageSpec("hi", "🇮🇳 Hindi ▾", "🇮🇳  Hindi (हिन्दी)"));
+        languages.add(new LanguageSpec("pa", "🇮🇳 Punjabi ▾", "🇮🇳  Punjabi (ਪੰਜਾਬੀ)"));
+        languages.add(new LanguageSpec("en", "🇺🇸 English ▾", "🇺🇸  English (Global)"));
+        languages.add(new LanguageSpec("ja", "🇯🇵 Japanese ▾", "🇯🇵  Japanese (日本語)"));
+        languages.add(new LanguageSpec("", "🌐 All ▾", "🌐  All Languages (2M+)"));
+        languages.add(new LanguageSpec("es", "🇪🇸 Spanish ▾", "🇪🇸  Spanish (Español)"));
+        languages.add(new LanguageSpec("ko", "🇰🇷 Korean ▾", "🇰🇷  Korean (한국어)"));
+        languages.add(new LanguageSpec("ar", "🇦🇪 Arabic ▾", "🇦🇪  Arabic (العربية)"));
 
-        secondaryChips.clear();
-        secondaryChips.add(new FilterChipSpec("all", "All", "", "", "", ""));
-        secondaryChips.add(new FilterChipSpec("female", "Female ♀", "", "", "", ""));
-        secondaryChips.add(new FilterChipSpec("male", "Male ♂", "", "", "", ""));
-        secondaryChips.add(new FilterChipSpec("favorites", "Favorites ⭐", "", "", "", ""));
+        trustChips.clear();
+        trustChips.add(new FilterChipSpec("official", "Fish Official 🛡️"));
+        trustChips.add(new FilterChipSpec("safe", "Safe to use ✅"));
+        trustChips.add(new FilterChipSpec("pro", "Professional 🎙️"));
+        trustChips.add(new FilterChipSpec("all", "All Voices 🌐"));
+        trustChips.add(new FilterChipSpec("my_voices", "My Voices 👤"));
+
+        genderChips.clear();
+        genderChips.add(new FilterChipSpec("all", "All"));
+        genderChips.add(new FilterChipSpec("female", "Female ♀"));
+        genderChips.add(new FilterChipSpec("male", "Male ♂"));
+
+        moodChips.clear();
+        moodChips.add(new FilterChipSpec("narration", "Narration"));
+        moodChips.add(new FilterChipSpec("conversational", "Conversational"));
+        moodChips.add(new FilterChipSpec("deep", "Deep"));
+        moodChips.add(new FilterChipSpec("dramatic", "Dramatic"));
+        moodChips.add(new FilterChipSpec("social-media", "Social Media"));
+        moodChips.add(new FilterChipSpec("educational", "Educational"));
+        moodChips.add(new FilterChipSpec("character", "Character"));
+    }
+
+    private void resetAllFilters() {
+        etSearch.setText("");
+        searchQuery = "";
+        favoritesOnly = false;
+        activeGenderId = "all";
+        activeMoodId = "any";
+        if ("pa".equals(activeLangCode) && "official".equals(activeTrustId)) {
+            activeTrustId = "all";
+        }
+        renderChipSelection();
+        reloadCatalog();
+    }
+
+    private void updateLanguagePillLabel() {
+        for (LanguageSpec spec : languages) {
+            if (spec.code.equals(activeLangCode)) {
+                btnLanguagePicker.setText(spec.pillLabel);
+                return;
+            }
+        }
+        btnLanguagePicker.setText("🌐 All ▾");
+    }
+
+    private void showLanguageMenu() {
+        float density = getResources().getDisplayMetrics().density;
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setBackgroundResource(R.drawable.bg_dropdown_menu);
+        int pad = (int) (8 * density);
+        container.setPadding(pad, pad, pad, pad);
+
+        PopupWindow popup = new PopupWindow(
+                container,
+                (int) (210 * density),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                true
+        );
+        popup.setElevation(16 * density);
+
+        for (LanguageSpec spec : languages) {
+            TextView item = new TextView(this);
+            boolean isSelected = spec.code.equals(activeLangCode);
+            item.setText(spec.menuLabel);
+            item.setTextSize(13.5f);
+            item.setTextColor(isSelected ? Color.parseColor("#00E5FF") : Color.parseColor("#E2E8F0"));
+            if (isSelected) {
+                item.setBackgroundResource(R.drawable.bg_fish_chip);
+                item.setSelected(true);
+            }
+            int hPad = (int) (12 * density);
+            int vPad = (int) (10 * density);
+            item.setPadding(hPad, vPad, hPad, vPad);
+            item.setOnClickListener(v -> {
+                popup.dismiss();
+                if (!spec.code.equals(activeLangCode)) {
+                    activeLangCode = spec.code;
+                    favoritesOnly = false;
+                    // Fish Official currently has 0 Punjabi models; auto-switch to All Voices for smooth UX
+                    if ("pa".equals(activeLangCode) && "official".equals(activeTrustId)) {
+                        activeTrustId = "all";
+                        Toast.makeText(this, "Showing all Punjabi voices", Toast.LENGTH_SHORT).show();
+                    }
+                    updateLanguagePillLabel();
+                    renderChipSelection();
+                    reloadCatalog();
+                }
+            });
+            container.addView(item);
+        }
+
+        popup.showAsDropDown(btnLanguagePicker, (int) (-90 * density), (int) (6 * density));
     }
 
     private void renderChipSelection() {
-        rowPrimaryChips.removeAllViews();
-        for (FilterChipSpec chip : primaryChips) {
-            TextView tv = buildChipView(chip.label, chip.id.equals(activePrimaryId));
+        float density = getResources().getDisplayMetrics().density;
+
+        rowTrustChips.removeAllViews();
+        for (FilterChipSpec chip : trustChips) {
+            boolean selected = !favoritesOnly && chip.id.equals(activeTrustId);
+            TextView tv = buildChipView(chip.label, selected);
             tv.setOnClickListener(v -> {
-                if ("favorites".equals(activeSecondaryId)) {
-                    activeSecondaryId = "all";
-                }
-                activePrimaryId = chip.id;
+                favoritesOnly = false;
+                activeTrustId = chip.id;
                 renderChipSelection();
                 reloadCatalog();
             });
-            rowPrimaryChips.addView(tv);
+            rowTrustChips.addView(tv);
         }
 
-        rowSecondaryChips.removeAllViews();
-        for (FilterChipSpec chip : secondaryChips) {
-            TextView tv = buildChipView(chip.label, chip.id.equals(activeSecondaryId));
+        rowStyleChips.removeAllViews();
+        for (FilterChipSpec chip : genderChips) {
+            boolean selected = !favoritesOnly && chip.id.equals(activeGenderId);
+            TextView tv = buildChipView(chip.label, selected);
             tv.setOnClickListener(v -> {
-                activeSecondaryId = chip.id;
+                favoritesOnly = false;
+                activeGenderId = chip.id;
                 renderChipSelection();
                 reloadCatalog();
             });
-            rowSecondaryChips.addView(tv);
+            rowStyleChips.addView(tv);
         }
+
+        View divider = new View(this);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                (int) (1 * density),
+                (int) (20 * density)
+        );
+        divLp.setMargins((int) (2 * density), (int) (6 * density), (int) (10 * density), (int) (6 * density));
+        divider.setLayoutParams(divLp);
+        divider.setBackgroundColor(Color.parseColor("#1E293B"));
+        rowStyleChips.addView(divider);
+
+        for (FilterChipSpec chip : moodChips) {
+            boolean selected = !favoritesOnly && chip.id.equals(activeMoodId);
+            TextView tv = buildChipView(chip.label, selected);
+            tv.setOnClickListener(v -> {
+                favoritesOnly = false;
+                activeMoodId = chip.id.equals(activeMoodId) ? "any" : chip.id;
+                renderChipSelection();
+                reloadCatalog();
+            });
+            rowStyleChips.addView(tv);
+        }
+
+        btnFavShortcut.setSelected(favoritesOnly);
     }
 
     private TextView buildChipView(String label, boolean selected) {
         float density = getResources().getDisplayMetrics().density;
         TextView tv = new TextView(this);
         tv.setText(label);
-        tv.setTextSize(12.5f);
+        tv.setTextSize(12f);
         tv.setTextColor(selected ? Color.parseColor("#00E5FF") : Color.parseColor("#CBD5E1"));
         tv.setBackgroundResource(R.drawable.bg_fish_chip);
         tv.setSelected(selected);
-        int padH = (int) (13 * density);
-        int padV = (int) (7 * density);
+        int padH = (int) (12 * density);
+        int padV = (int) (6.5f * density);
         tv.setPadding(padH, padV, padH, padV);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -242,13 +377,6 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
         lp.setMarginEnd((int) (8 * density));
         tv.setLayoutParams(lp);
         return tv;
-    }
-
-    private FilterChipSpec getActivePrimaryChip() {
-        for (FilterChipSpec chip : primaryChips) {
-            if (chip.id.equals(activePrimaryId)) return chip;
-        }
-        return primaryChips.get(0);
     }
 
     private void updateFavoriteCounter() {
@@ -264,9 +392,8 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
         displayedItems.clear();
         adapter.notifyDataSetChanged();
         layoutEmpty.setVisibility(View.GONE);
-        btnRetry.setVisibility(View.GONE);
 
-        if ("favorites".equals(activeSecondaryId)) {
+        if (favoritesOnly) {
             progressInitial.setVisibility(View.GONE);
             progressLoadMore.setVisibility(View.GONE);
             List<FishVoiceStore.FishVoiceItem> favs = FishVoiceStore.getFavorites(this);
@@ -279,11 +406,11 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                 }
             }
             adapter.notifyDataSetChanged();
-            tvCatalogCount.setText(favs.size() + " Starred • Synced with Home");
+            tvCatalogCount.setText(favs.size() + " Starred • Home Dropdown Synced");
             if (displayedItems.isEmpty()) {
                 layoutEmpty.setVisibility(View.VISIBLE);
                 tvEmptyMessage.setText(favs.isEmpty()
-                        ? "No starred voices yet.\nTap ⭐ on any voice to pin it to your Home Dropdown!"
+                        ? "No starred voices yet.\nTap ⭐ on any speaker to pin it to Home!"
                         : "No starred voices match \"" + searchQuery + "\"");
             }
             return;
@@ -298,24 +425,21 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
         isFetching = true;
         final int gen = requestGeneration;
         final int targetPage = currentPage;
-        final FilterChipSpec primary = getActivePrimaryChip();
-        final String genderFilter = activeSecondaryId;
+        final String lang = activeLangCode;
+        final String trust = activeTrustId;
+        final String gender = activeGenderId;
+        final String mood = activeMoodId;
+        final String query = searchQuery;
 
         if (targetPage > 1) {
             progressLoadMore.setVisibility(View.VISIBLE);
         }
 
-        String effectiveQuery = searchQuery;
-        if (!TextUtils.isEmpty(primary.queryBoost)) {
-            effectiveQuery = effectiveQuery.isEmpty()
-                    ? primary.queryBoost
-                    : (effectiveQuery + " " + primary.queryBoost);
-        }
-        final String finalQuery = effectiveQuery;
-        final String effectiveTag = !TextUtils.isEmpty(primary.tagFilter) ? primary.tagFilter
-                : ("female".equals(genderFilter) ? "female" : ("male".equals(genderFilter) ? "male" : ""));
-        final boolean licensedOnly = "official".equals(primary.id) || "hi_official".equals(primary.id);
-        final boolean selfOnly = "my_voices".equals(primary.id);
+        final boolean licensedOnly = "safe".equals(trust);
+        final boolean selfOnly = "my_voices".equals(trust);
+        final String authorId = "official".equals(trust) ? FishVoiceStore.FISH_OFFICIAL_AUTHOR_ID : "";
+        final String sortBy = selfOnly ? "created_at" : "task_count";
+        final boolean needsClientFilter = !"all".equals(gender) || !"any".equals(mood) || "pro".equals(trust);
 
         new Thread(() -> {
             try {
@@ -324,34 +448,32 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                 int totalServer = 0;
                 boolean serverHasMore = false;
                 int attempts = 0;
+                int maxAttempts = needsClientFilter ? 4 : 1;
 
-                while (attempts < 3) {
+                while (attempts < maxAttempts) {
                     attempts++;
                     FishVoiceStore.SearchPage page = FishVoiceStore.fetchLiveModels(
                             getApplicationContext(),
-                            finalQuery,
-                            primary.sortBy,
-                            primary.language,
-                            effectiveTag,
+                            query,
+                            sortBy,
+                            lang,
+                            "",
                             licensedOnly,
                             selfOnly,
+                            authorId,
                             pageCursor,
-                            30
+                            40
                     );
                     totalServer = page.total;
                     serverHasMore = page.hasMore;
                     pageCursor++;
 
                     for (FishVoiceStore.FishVoiceItem item : page.items) {
-                        if ("female".equals(genderFilter) && !"Female".equalsIgnoreCase(item.gender)) {
-                            continue;
+                        if (matchesClientFilters(item, trust, gender, mood)) {
+                            batchMatches.add(item);
                         }
-                        if ("male".equals(genderFilter) && !"Male".equalsIgnoreCase(item.gender)) {
-                            continue;
-                        }
-                        batchMatches.add(item);
                     }
-                    if (!serverHasMore || batchMatches.size() >= 12 || "all".equals(genderFilter)) {
+                    if (!serverHasMore || batchMatches.size() >= 15 || !needsClientFilter) {
                         break;
                     }
                 }
@@ -368,10 +490,6 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                     currentPage = nextPage;
                     hasMorePages = finalHasMore;
 
-                    if (finalTotal > 0) {
-                        tvCatalogCount.setText(String.format(Locale.US, "%,d Live Voices • %s", finalTotal, FishRemoteConfig.getActiveModel()));
-                    }
-
                     int insertStart = displayedItems.size();
                     for (FishVoiceStore.FishVoiceItem candidate : batchMatches) {
                         boolean exists = false;
@@ -387,9 +505,14 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                         adapter.notifyItemRangeInserted(insertStart, displayedItems.size() - insertStart);
                     }
 
+                    String countLabel = needsClientFilter
+                            ? (displayedItems.size() + " Matched")
+                            : String.format(Locale.US, "%,d Voices", finalTotal);
+                    tvCatalogCount.setText(countLabel + " • " + FishRemoteConfig.getActiveModel());
+
                     if (displayedItems.isEmpty()) {
                         layoutEmpty.setVisibility(View.VISIBLE);
-                        tvEmptyMessage.setText("No matching speakers found.\nTry another filter or search keyword.");
+                        tvEmptyMessage.setText("No speakers matched these filters.\nTap Reset Filters or switch language/tab.");
                     } else {
                         layoutEmpty.setVisibility(View.GONE);
                     }
@@ -404,15 +527,58 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                     if (displayedItems.isEmpty()) {
                         displayedItems.addAll(FishVoiceStore.getOfflineFallbackCatalog());
                         adapter.notifyDataSetChanged();
-                        tvCatalogCount.setText("Offline Backup • Check Internet for 2M+ Live Voices");
-                        Toast.makeText(this, "Live fetch failed: " + error.getMessage(), Toast.LENGTH_SHORT).show();
+                        tvCatalogCount.setText("Offline Studio Pack • Check Internet");
+                        Toast.makeText(this, "Live sync failed: " + error.getMessage(), Toast.LENGTH_SHORT).show();
                     }
                 });
             }
         }, "fish-voice-explorer-fetch").start();
     }
 
+    private boolean matchesClientFilters(FishVoiceStore.FishVoiceItem item, String trust, String gender, String mood) {
+        if ("female".equals(gender) && !"Female".equalsIgnoreCase(item.gender)) return false;
+        if ("male".equals(gender) && !"Male".equalsIgnoreCase(item.gender)) return false;
+
+        if ("pro".equals(trust)) {
+            boolean isPro = item.isOfficial || item.isLicensed;
+            if (!isPro) {
+                for (String t : item.tags) {
+                    if (PRO_TAGS.contains(t.toLowerCase(Locale.ROOT))) {
+                        isPro = true;
+                        break;
+                    }
+                }
+            }
+            if (!isPro) return false;
+        }
+
+        if (!"any".equals(mood)) {
+            boolean hasMood = false;
+            String needle = mood.toLowerCase(Locale.ROOT);
+            for (String t : item.tags) {
+                String lower = t.toLowerCase(Locale.ROOT);
+                if (lower.contains(needle) || ("character".equals(needle) && lower.contains("character"))) {
+                    hasMood = true;
+                    break;
+                }
+            }
+            if (!hasMood) return false;
+        }
+        return true;
+    }
+
     // --- Sample Audio Preview Playback ---
+
+    private void updatePlaybackItemVisuals(String prevPlaying, String prevLoading) {
+        if (adapter == null) return;
+        for (int i = 0; i < displayedItems.size(); i++) {
+            String id = displayedItems.get(i).id;
+            if (id.equals(prevPlaying) || id.equals(prevLoading)
+                    || id.equals(playingVoiceId) || id.equals(loadingVoiceId)) {
+                adapter.notifyItemChanged(i);
+            }
+        }
+    }
 
     private void toggleSamplePlayback(FishVoiceStore.FishVoiceItem item) {
         if (item == null) return;
@@ -430,11 +596,14 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
         SharedPreferences sp = getSharedPreferences("sp1", MODE_PRIVATE);
         String apiKey = sp.getString(CloudTtsClients.getApiKeyPreference(CloudTtsClients.FISH), "").trim();
         if (apiKey.isEmpty()) {
-            Toast.makeText(this, "No sample audio for this voice", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Add Fish API key to preview voices without sample URL", Toast.LENGTH_SHORT).show();
             return;
         }
+        String prevPlaying = playingVoiceId;
+        String prevLoading = loadingVoiceId;
         loadingVoiceId = item.id;
-        adapter.notifyDataSetChanged();
+        updatePlaybackItemVisuals(prevPlaying, prevLoading);
+
         new Thread(() -> {
             try {
                 CloudTtsProvider provider = CloudTtsClients.get(CloudTtsClients.FISH);
@@ -444,9 +613,9 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                         ? "ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਇਹ ਸਵਰਾ ਸਟੂਡੀਓ ਦੀ ਆਵਾਜ਼ ਹੈ।"
                         : "Hello there, this is Sovra studio voice.";
                 String previewLang = item.locale.startsWith("hi") ? "hi" : item.locale.startsWith("pa") ? "pa" : "en";
-                byte[] mp3 = provider.synthesize(
+                byte[] wav = provider.synthesize(
                         apiKey,
-                        CloudTtsClients.FISH_FREE,
+                        FishRemoteConfig.getActiveModel(),
                         item.toCloudVoice(),
                         previewText,
                         previewLang,
@@ -456,7 +625,7 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                 );
                 File tmp = File.createTempFile("fish-preview-", ".wav", getCacheDir());
                 try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                    fos.write(mp3);
+                    fos.write(wav);
                 }
                 mainHandler.post(() -> {
                     if (!item.id.equals(loadingVoiceId) || isFinishing()) {
@@ -468,8 +637,9 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
             } catch (Exception e) {
                 mainHandler.post(() -> {
                     if (item.id.equals(loadingVoiceId)) {
+                        String oldL = loadingVoiceId;
                         loadingVoiceId = "";
-                        adapter.notifyDataSetChanged();
+                        updatePlaybackItemVisuals(playingVoiceId, oldL);
                     }
                     Toast.makeText(this, "Preview unavailable", Toast.LENGTH_SHORT).show();
                 });
@@ -479,8 +649,11 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
 
     private void playUrlStream(String voiceId, String url) {
         try {
+            String prevPlaying = playingVoiceId;
+            String prevLoading = loadingVoiceId;
             loadingVoiceId = voiceId;
-            adapter.notifyDataSetChanged();
+            updatePlaybackItemVisuals(prevPlaying, prevLoading);
+
             MediaPlayer mp = new MediaPlayer();
             mp.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -492,9 +665,11 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                     player.release();
                     return;
                 }
+                String oldP = playingVoiceId;
+                String oldL = loadingVoiceId;
                 loadingVoiceId = "";
                 playingVoiceId = voiceId;
-                adapter.notifyDataSetChanged();
+                updatePlaybackItemVisuals(oldP, oldL);
                 player.start();
             });
             mp.setOnCompletionListener(player -> stopSamplePlayback());
@@ -520,9 +695,11 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                     .build());
             mp.setDataSource(file.getAbsolutePath());
             mp.setOnPreparedListener(player -> {
+                String oldP = playingVoiceId;
+                String oldL = loadingVoiceId;
                 loadingVoiceId = "";
                 playingVoiceId = voiceId;
-                adapter.notifyDataSetChanged();
+                updatePlaybackItemVisuals(oldP, oldL);
                 player.start();
             });
             mp.setOnCompletionListener(player -> {
@@ -543,6 +720,8 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
     }
 
     private void stopSamplePlayback() {
+        String prevPlaying = playingVoiceId;
+        String prevLoading = loadingVoiceId;
         loadingVoiceId = "";
         playingVoiceId = "";
         if (samplePlayer != null) {
@@ -554,9 +733,7 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
             } catch (Exception ignored) {}
             samplePlayer = null;
         }
-        if (adapter != null) {
-            adapter.notifyDataSetChanged();
-        }
+        updatePlaybackItemVisuals(prevPlaying, prevLoading);
     }
 
     @Override
@@ -580,11 +757,13 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
             final ImageView ivAvatar;
             final ImageView ivPlayState;
             final TextView tvTitle;
+            final TextView tvTrustBadge;
             final TextView tvFlag;
             final TextView tvMeta;
             final LinearLayout layoutTags;
             final TextView tvTag1;
             final TextView tvTag2;
+            final TextView tvTag3;
             final ImageView btnStar;
             final TextView btnUse;
 
@@ -594,11 +773,13 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                 ivAvatar = v.findViewById(R.id.iv_gender_avatar);
                 ivPlayState = v.findViewById(R.id.iv_play_state);
                 tvTitle = v.findViewById(R.id.tv_voice_title);
+                tvTrustBadge = v.findViewById(R.id.tv_trust_badge);
                 tvFlag = v.findViewById(R.id.tv_voice_flag);
                 tvMeta = v.findViewById(R.id.tv_voice_meta);
                 layoutTags = v.findViewById(R.id.layout_tags);
                 tvTag1 = v.findViewById(R.id.tv_tag_1);
                 tvTag2 = v.findViewById(R.id.tv_tag_2);
+                tvTag3 = v.findViewById(R.id.tv_tag_3);
                 btnStar = v.findViewById(R.id.btn_star_favorite);
                 btnUse = v.findViewById(R.id.btn_use_voice_item);
             }
@@ -627,24 +808,43 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
 
             h.tvTitle.setText(item.title);
             h.tvFlag.setText(item.flag);
-            String badge = item.isOfficial ? "Official • " : "";
+
+            if (item.isOfficial) {
+                h.tvTrustBadge.setVisibility(View.VISIBLE);
+                h.tvTrustBadge.setText("OFFICIAL");
+                h.tvTrustBadge.setTextColor(Color.parseColor("#00E5FF"));
+                h.tvTrustBadge.setBackgroundResource(R.drawable.bg_badge_official);
+            } else if (item.isLicensed) {
+                h.tvTrustBadge.setVisibility(View.VISIBLE);
+                h.tvTrustBadge.setText("SAFE");
+                h.tvTrustBadge.setTextColor(Color.parseColor("#10B981"));
+                h.tvTrustBadge.setBackgroundResource(R.drawable.bg_badge_safe);
+            } else {
+                h.tvTrustBadge.setVisibility(View.GONE);
+            }
+
             String likes = item.likeCount > 0 ? (" • ♥ " + item.likeCount) : "";
-            h.tvMeta.setText(badge + FishRemoteConfig.getActiveModel() + " • " + item.formattedUses() + likes);
+            h.tvMeta.setText(FishRemoteConfig.getActiveModel() + " • " + item.formattedUses() + likes);
 
             List<String> cleanTags = new ArrayList<>();
             for (String t : item.tags) {
-                if (!t.equalsIgnoreCase("female") && !t.equalsIgnoreCase("male") && !t.isEmpty()) {
+                String lower = t.toLowerCase(Locale.ROOT);
+                if (!lower.equals("female") && !lower.equals("male")
+                        && !lower.equals("hindi") && !lower.equals("hi-in")
+                        && !lower.equals("english") && !lower.equals("en-us")
+                        && !t.isEmpty()) {
                     cleanTags.add(t);
-                    if (cleanTags.size() == 2) break;
+                    if (cleanTags.size() == 3) break;
                 }
             }
+
+            h.layoutTags.setVisibility(View.VISIBLE);
             if (cleanTags.isEmpty()) {
-                h.layoutTags.setVisibility(View.VISIBLE);
                 h.tvTag1.setVisibility(View.VISIBLE);
                 h.tvTag1.setText(item.region);
                 h.tvTag2.setVisibility(View.GONE);
+                h.tvTag3.setVisibility(View.GONE);
             } else {
-                h.layoutTags.setVisibility(View.VISIBLE);
                 h.tvTag1.setVisibility(View.VISIBLE);
                 h.tvTag1.setText(cleanTags.get(0));
                 if (cleanTags.size() > 1) {
@@ -652,6 +852,12 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                     h.tvTag2.setText(cleanTags.get(1));
                 } else {
                     h.tvTag2.setVisibility(View.GONE);
+                }
+                if (cleanTags.size() > 2) {
+                    h.tvTag3.setVisibility(View.VISIBLE);
+                    h.tvTag3.setText(cleanTags.get(2));
+                } else {
+                    h.tvTag3.setVisibility(View.GONE);
                 }
             }
 
@@ -667,13 +873,13 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                 FishVoiceStore.FishVoiceItem target = displayedItems.get(pos);
                 boolean nowStarred = FishVoiceStore.toggleFavorite(FishVoiceExplorerActivity.this, target);
                 updateFavoriteCounter();
-                if ("favorites".equals(activeSecondaryId) && !nowStarred) {
+                if (favoritesOnly && !nowStarred) {
                     displayedItems.remove(pos);
                     notifyItemRemoved(pos);
-                    tvCatalogCount.setText(displayedItems.size() + " Starred • Synced with Home");
+                    tvCatalogCount.setText(displayedItems.size() + " Starred • Home Dropdown Synced");
                     if (displayedItems.isEmpty()) {
                         layoutEmpty.setVisibility(View.VISIBLE);
-                        tvEmptyMessage.setText("No starred voices yet.\nTap ⭐ on any voice to pin it to your Home Dropdown!");
+                        tvEmptyMessage.setText("No starred voices yet.\nTap ⭐ on any speaker to pin it to Home!");
                     }
                 } else {
                     notifyItemChanged(pos);

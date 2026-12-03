@@ -13,7 +13,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
-        android:paddingEnd="16dp">
+        android:paddingEnd="14dp">
 
         <ImageView
             android:id="@+id/btn_back"
@@ -37,15 +37,15 @@
                 android:layout_height="wrap_content"
                 android:text="Fish Voice Explorer"
                 android:textColor="#F8FAFC"
-                android:textSize="18sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tv_catalog_count"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Live Catalog • s3-pro-free"
-                android:textColor="#64748B"
+                android:text="Studio Catalog • s3-pro-free"
+                android:textColor="#38BDF8"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -63,53 +63,75 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Search Bar -->
+    <!-- Search Bar + Country/Language Dropdown Pill -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:layout_marginStart="14dp"
         android:layout_marginEnd="14dp"
         android:layout_marginBottom="10dp"
-        android:background="@drawable/bg_fish_search"
         android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingEnd="8dp">
+        android:orientation="horizontal">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="🔍"
-            android:textSize="14sp" />
-
-        <EditText
-            android:id="@+id/et_search_voices"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:background="@null"
-            android:hint="Search 2M+ voices, accents, styles..."
-            android:imeOptions="actionSearch"
-            android:inputType="text"
-            android:maxLines="1"
-            android:singleLine="true"
-            android:textColor="#F8FAFC"
-            android:textColorHint="#64748B"
-            android:textSize="14sp" />
+            android:background="@drawable/bg_fish_search"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="11dp"
+            android:paddingEnd="6dp">
 
-        <ImageView
-            android:id="@+id/btn_clear_search"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:contentDescription="Clear search"
-            android:padding="7dp"
-            android:src="@drawable/ic_close"
-            android:tint="#94A3B8"
-            android:visibility="gone" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🔍"
+                android:textSize="13sp" />
+
+            <EditText
+                android:id="@+id/et_search_voices"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="7dp"
+                android:layout_weight="1"
+                android:background="@null"
+                android:hint="Search voice, Hindi, style..."
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:textColor="#F8FAFC"
+                android:textColorHint="#64748B"
+                android:textSize="13.5sp" />
+
+            <ImageView
+                android:id="@+id/btn_clear_search"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:contentDescription="Clear search"
+                android:padding="6dp"
+                android:src="@drawable/ic_close"
+                android:tint="#94A3B8"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/btn_language_picker"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_lang_pill"
+            android:gravity="center"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp"
+            android:text="🇮🇳 Hindi ▾"
+            android:textColor="#F8FAFC"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Row 1: Sort + Language/Country Filters -->
+    <!-- Row 1: Quality & Trust Filters (Fish Official, Safe to use, Professional, All, My Voices) -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -119,13 +141,13 @@
         android:scrollbars="none">
 
         <LinearLayout
-            android:id="@+id/row_sort_lang_chips"
+            android:id="@+id/row_trust_chips"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
-    <!-- Row 2: Gender + Favorites Filters -->
+    <!-- Row 2: Gender + Mood/Style Filters -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -137,7 +159,7 @@
         android:scrollbars="none">
 
         <LinearLayout
-            android:id="@+id/row_gender_fav_chips"
+            android:id="@+id/row_style_chips"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal" />
@@ -181,24 +203,23 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="No voices found"
+                android:text="No matching speakers found"
                 android:textColor="#94A3B8"
                 android:textSize="14sp" />
 
             <TextView
-                android:id="@+id/btn_retry_fetch"
+                android:id="@+id/btn_reset_filters"
                 android:layout_width="wrap_content"
                 android:layout_height="36dp"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="14dp"
                 android:background="@drawable/bg_fish_use_btn"
                 android:gravity="center"
                 android:paddingStart="18dp"
                 android:paddingEnd="18dp"
-                android:text="Retry"
+                android:text="Reset Filters"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
+                android:textStyle="bold" />
         </LinearLayout>
     </FrameLayout>
 
@@ -215,10 +236,10 @@
     <!-- Minimal Footer Hint -->
     <TextView
         android:layout_width="match_parent"
-        android:layout_height="32dp"
+        android:layout_height="30dp"
         android:background="#0B101B"
         android:gravity="center"
-        android:text="⭐ Starred voices appear in your Home Screen Dropdown!"
+        android:text="⭐ Starred voices sync automatically with your Home Dropdown"
         android:textColor="#64748B"
         android:textSize="11sp" />
 </LinearLayout>

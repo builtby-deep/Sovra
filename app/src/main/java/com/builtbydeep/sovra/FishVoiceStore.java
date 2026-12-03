@@ -29,6 +29,7 @@ public final class FishVoiceStore {
     public static final String KEY_TEMP_USE_JSON = "fish_temp_use_voice_json";
     public static final String KEY_FAVORITES_REV = "fish_favorites_rev";
     public static final String KEY_SWITCH_TO_GENERATE = "switch_to_generate_tab";
+    public static final String FISH_OFFICIAL_AUTHOR_ID = "d8b0991f96b44e489422ca2ddf0bd31d";
 
     private static volatile Context appContext;
 
@@ -79,18 +80,27 @@ public final class FishVoiceStore {
         public final long taskCount;
         public final long likeCount;
         public final boolean isOfficial;
+        public final boolean isLicensed;
+        public final String authorName;
         public final String sampleUrl;
         public final List<String> tags;
 
         public FishVoiceItem(String id, String title, String gender, String locale,
                              String region, String flag, long taskCount,
                              String sampleUrl, List<String> tags) {
-            this(id, title, gender, locale, region, flag, taskCount, 0L, false, sampleUrl, tags);
+            this(id, title, gender, locale, region, flag, taskCount, 0L, false, false, "", sampleUrl, tags);
         }
 
         public FishVoiceItem(String id, String title, String gender, String locale,
                              String region, String flag, long taskCount, long likeCount,
                              boolean isOfficial, String sampleUrl, List<String> tags) {
+            this(id, title, gender, locale, region, flag, taskCount, likeCount, isOfficial, false, "", sampleUrl, tags);
+        }
+
+        public FishVoiceItem(String id, String title, String gender, String locale,
+                             String region, String flag, long taskCount, long likeCount,
+                             boolean isOfficial, boolean isLicensed, String authorName,
+                             String sampleUrl, List<String> tags) {
             this.id = id == null ? "" : id.trim();
             this.title = title == null || title.trim().isEmpty() ? "Fish Voice" : title.trim();
             this.gender = "Female".equalsIgnoreCase(gender) ? "Female" : "Male";
@@ -100,6 +110,8 @@ public final class FishVoiceStore {
             this.taskCount = Math.max(0L, taskCount);
             this.likeCount = Math.max(0L, likeCount);
             this.isOfficial = isOfficial;
+            this.isLicensed = isLicensed;
+            this.authorName = authorName == null ? "" : authorName.trim();
             this.sampleUrl = sampleUrl == null ? "" : sampleUrl.trim();
             this.tags = tags == null ? Collections.<String>emptyList() : tags;
         }
@@ -109,7 +121,7 @@ public final class FishVoiceStore {
                 return String.format(Locale.US, "%.1fM uses", taskCount / 1_000_000.0);
             }
             if (taskCount >= 1_000L) {
-                return String.format(Locale.US, "%.0fK uses", taskCount / 1_000.0);
+                return String.format(Locale.US, "%.1fK uses", taskCount / 1_000.0);
             }
             if (taskCount > 0L) {
                 return taskCount + " uses";
@@ -133,6 +145,8 @@ public final class FishVoiceStore {
                 obj.put("taskCount", taskCount);
                 obj.put("likeCount", likeCount);
                 obj.put("isOfficial", isOfficial);
+                obj.put("isLicensed", isLicensed);
+                obj.put("authorName", authorName);
                 obj.put("sampleUrl", sampleUrl);
                 JSONArray arr = new JSONArray();
                 for (String t : tags) arr.put(t);
@@ -153,6 +167,8 @@ public final class FishVoiceStore {
             long taskCount = obj.optLong("taskCount", obj.optLong("task_count", 0L));
             long likeCount = obj.optLong("likeCount", obj.optLong("like_count", 0L));
             boolean isOfficial = obj.optBoolean("isOfficial", false);
+            boolean isLicensed = obj.optBoolean("isLicensed", false);
+            String authorName = obj.optString("authorName", "");
             String sampleUrl = obj.optString("sampleUrl", "");
             ArrayList<String> tagList = new ArrayList<>();
             JSONArray arr = obj.optJSONArray("tags");
@@ -162,7 +178,8 @@ public final class FishVoiceStore {
                     if (!t.isEmpty()) tagList.add(t);
                 }
             }
-            return new FishVoiceItem(id, title, gender, locale, region, flag, taskCount, likeCount, isOfficial, sampleUrl, tagList);
+            return new FishVoiceItem(id, title, gender, locale, region, flag, taskCount, likeCount,
+                    isOfficial, isLicensed, authorName, sampleUrl, tagList);
         }
     }
 
@@ -181,12 +198,20 @@ public final class FishVoiceStore {
     public static SearchPage fetchLiveModels(Context context, String query, String sortBy,
                                              String languageCode, String tagFilter,
                                              int pageNumber, int pageSize) throws IOException {
-        return fetchLiveModels(context, query, sortBy, languageCode, tagFilter, false, false, pageNumber, pageSize);
+        return fetchLiveModels(context, query, sortBy, languageCode, tagFilter, false, false, "", pageNumber, pageSize);
     }
 
     public static SearchPage fetchLiveModels(Context context, String query, String sortBy,
                                              String languageCode, String tagFilter,
                                              boolean licensedOnly, boolean selfOnly,
+                                             int pageNumber, int pageSize) throws IOException {
+        return fetchLiveModels(context, query, sortBy, languageCode, tagFilter, licensedOnly, selfOnly, "", pageNumber, pageSize);
+    }
+
+    public static SearchPage fetchLiveModels(Context context, String query, String sortBy,
+                                             String languageCode, String tagFilter,
+                                             boolean licensedOnly, boolean selfOnly,
+                                             String authorId,
                                              int pageNumber, int pageSize) throws IOException {
         SharedPreferences sp = prefs(context);
         String apiKey = sp == null ? "" : sp.getString(
@@ -213,6 +238,9 @@ public final class FishVoiceStore {
         }
         if (selfOnly) {
             uri.appendQueryParameter("self", "true");
+        }
+        if (!TextUtils.isEmpty(authorId)) {
+            uri.appendQueryParameter("author_id", authorId.trim());
         }
 
         Request.Builder reqBuilder = new Request.Builder()
@@ -258,10 +286,12 @@ public final class FishVoiceStore {
         String description = obj.optString("description", "").trim();
         long taskCount = obj.optLong("task_count", 0L);
         long likeCount = obj.optLong("like_count", 0L);
+        boolean isLicensed = obj.optBoolean("licensed", false);
         JSONObject authorObj = obj.optJSONObject("author");
+        String authorId = authorObj != null ? authorObj.optString("_id", "") : "";
         String authorName = authorObj != null ? authorObj.optString("nickname", "") : "";
-        boolean isOfficial = obj.optBoolean("licensed", false)
-                || authorName.toLowerCase(Locale.ROOT).contains("fish");
+        boolean isOfficial = FISH_OFFICIAL_AUTHOR_ID.equals(authorId)
+                || authorName.toLowerCase(Locale.ROOT).contains("fish official");
 
         ArrayList<String> tags = new ArrayList<>();
         JSONArray tagsArr = obj.optJSONArray("tags");
@@ -316,6 +346,8 @@ public final class FishVoiceStore {
                 taskCount,
                 likeCount,
                 isOfficial,
+                isLicensed,
+                authorName,
                 sampleUrl,
                 tags
         );
@@ -533,20 +565,20 @@ public final class FishVoiceStore {
         }
 
         return Arrays.asList(
-                new CloudTtsProvider.Voice("933563129e564b19a115bedd57b7406a", "Sarah (Warm Female)", "en-US", "Female", "English (US)"),
-                new CloudTtsProvider.Voice("7f92f8afb8ec43bf81429cc1c9199cb1", "Energetic Male", "en-US", "Male", "English (US)"),
-                new CloudTtsProvider.Voice("0de8162a9e384545a0106046b57488a7", "Narration (Hindi)", "hi-IN", "Male", "Hindi & Indian")
+                new CloudTtsProvider.Voice("b080019dc38545f39def724726386d30", "विहान Vihaan", "hi-IN", "Male", "Hindi"),
+                new CloudTtsProvider.Voice("2f64e528a4f2406691925ab1e0ed5b7f", "अनन्या Ananya", "hi-IN", "Female", "Hindi"),
+                new CloudTtsProvider.Voice("933563129e564b19a115bedd57b7406a", "Sarah (Warm Female)", "en-US", "Female", "English (US)")
         );
     }
 
     public static List<FishVoiceItem> getOfflineFallbackCatalog() {
         return Arrays.asList(
-                new FishVoiceItem("933563129e564b19a115bedd57b7406a", "Sarah (Warm Female)", "Female", "en-US", "English (US)", "🇺🇸", 3100000L, "", Arrays.asList("Female", "Warm")),
-                new FishVoiceItem("7f92f8afb8ec43bf81429cc1c9199cb1", "Energetic Male", "Male", "en-US", "English (US)", "🇺🇸", 1900000L, "", Arrays.asList("Male", "Energetic")),
-                new FishVoiceItem("b545c585f631496c914815291da4e893", "Storyteller Calm", "Male", "en-US", "English (US)", "🇺🇸", 1450000L, "", Arrays.asList("Male", "Narration")),
-                new FishVoiceItem("0de8162a9e384545a0106046b57488a7", "Narration (Hindi)", "Male", "hi-IN", "Hindi & Indian", "🇮🇳", 980000L, "", Arrays.asList("Hindi", "Narration")),
-                new FishVoiceItem("4d7609058bd34213b1378b29efbde1f1", "Girl Hindi (Expressive)", "Female", "hi-IN", "Hindi & Indian", "🇮🇳", 840000L, "", Arrays.asList("Female", "Hindi")),
-                new FishVoiceItem("8ec9973300874562962bbcb300f82213", "Guyzo (Heroic Male)", "Male", "en-US", "English (US)", "🇺🇸", 890000L, "", Arrays.asList("Male", "Epic"))
+                new FishVoiceItem("b080019dc38545f39def724726386d30", "विहान Vihaan", "Male", "hi-IN", "Hindi", "🇮🇳", 2655L, 28L, true, false, "Fish Official", "", Arrays.asList("Conversational", "Professional", "Young")),
+                new FishVoiceItem("2f64e528a4f2406691925ab1e0ed5b7f", "अनन्या Ananya", "Female", "hi-IN", "Hindi", "🇮🇳", 2624L, 26L, true, false, "Fish Official", "", Arrays.asList("Conversational", "Professional", "Young")),
+                new FishVoiceItem("4ebf5f78ef984caba1fbf70c8803f12b", "आर्यन Aryan", "Male", "hi-IN", "Hindi", "🇮🇳", 1691L, 19L, true, false, "Fish Official", "", Arrays.asList("Educational", "Clear", "Young")),
+                new FishVoiceItem("933563129e564b19a115bedd57b7406a", "Sarah", "Female", "en-US", "English (US)", "🇺🇸", 2885345L, 420L, true, false, "Fish Official", "", Arrays.asList("Conversational", "Narration", "Young")),
+                new FishVoiceItem("bf322df2096a46f18c579d0baa36f41d", "Adrian", "Male", "en-US", "English (US)", "🇺🇸", 1287161L, 310L, true, false, "Fish Official", "", Arrays.asList("Narration", "Deep", "Middle-aged")),
+                new FishVoiceItem("d7a294afb67c4b458e8a690ca3b2a52d", "Explainer", "Male", "en-US", "English (US)", "🇺🇸", 2042L, 45L, false, true, "Licensed Studio", "", Arrays.asList("Narration", "Conversational"))
         );
     }
 }

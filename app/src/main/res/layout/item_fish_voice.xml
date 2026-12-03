@@ -8,7 +8,7 @@
     android:orientation="horizontal"
     android:padding="12dp">
 
-    <!-- Left: Gender Avatar + Small Play/Pause Overlay Icon -->
+    <!-- Left: Gender Avatar + Play/Pause Overlay -->
     <FrameLayout
         android:id="@+id/btn_preview_avatar"
         android:layout_width="52dp"
@@ -41,7 +41,7 @@
         </FrameLayout>
     </FrameLayout>
 
-    <!-- Center: Name + Flag, Subtitle, Style Tags -->
+    <!-- Center: Name + Trust Badge + Flag, Meta, Tags -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -63,18 +63,34 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Aria (Soft Emotional)"
+                android:text="विहान Vihaan"
                 android:textColor="#F8FAFC"
-                android:textSize="15sp"
+                android:textSize="14.5sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_trust_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_badge_official"
+                android:paddingStart="6dp"
+                android:paddingTop="1dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="1dp"
+                android:text="OFFICIAL"
+                android:textColor="#00E5FF"
+                android:textSize="9.5sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/tv_voice_flag"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:text="🇺🇸"
-                android:textSize="14sp" />
+                android:text="🇮🇳"
+                android:textSize="13.5sp" />
         </LinearLayout>
 
         <TextView
@@ -84,9 +100,9 @@
             android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="s3-pro-free • 1.2M uses"
+            android:text="s3-pro-free • 2.7K uses"
             android:textColor="#94A3B8"
-            android:textSize="12sp" />
+            android:textSize="11.5sp" />
 
         <LinearLayout
             android:id="@+id/layout_tags"
@@ -102,33 +118,50 @@
                 android:background="@drawable/bg_fish_tag"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:paddingStart="8dp"
+                android:paddingStart="7dp"
                 android:paddingTop="2dp"
-                android:paddingEnd="8dp"
+                android:paddingEnd="7dp"
                 android:paddingBottom="2dp"
-                android:text="Whisper"
+                android:text="Conversational"
                 android:textColor="#CBD5E1"
-                android:textSize="11sp" />
+                android:textSize="10.5sp" />
 
             <TextView
                 android:id="@+id/tv_tag_2"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="5dp"
                 android:background="@drawable/bg_fish_tag"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:paddingStart="8dp"
+                android:paddingStart="7dp"
                 android:paddingTop="2dp"
-                android:paddingEnd="8dp"
+                android:paddingEnd="7dp"
                 android:paddingBottom="2dp"
-                android:text="Dramatic"
+                android:text="Professional"
                 android:textColor="#CBD5E1"
-                android:textSize="11sp" />
+                android:textSize="10.5sp" />
+
+            <TextView
+                android:id="@+id/tv_tag_3"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:background="@drawable/bg_fish_tag"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:paddingStart="7dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="7dp"
+                android:paddingBottom="2dp"
+                android:text="Young"
+                android:textColor="#94A3B8"
+                android:textSize="10.5sp"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Right: Star (Favorite) + Compact USE Button -->
+    <!-- Right: Star + USE Button -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
