@@ -84,7 +84,7 @@
             android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="s2.1-pro-free • 1.2M uses"
+            android:text="s3-pro-free • 1.2M uses"
             android:textColor="#94A3B8"
             android:textSize="12sp" />
 

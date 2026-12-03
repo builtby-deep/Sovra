@@ -77,12 +77,20 @@ public final class FishVoiceStore {
         public final String region;
         public final String flag;
         public final long taskCount;
+        public final long likeCount;
+        public final boolean isOfficial;
         public final String sampleUrl;
         public final List<String> tags;
 
         public FishVoiceItem(String id, String title, String gender, String locale,
                              String region, String flag, long taskCount,
                              String sampleUrl, List<String> tags) {
+            this(id, title, gender, locale, region, flag, taskCount, 0L, false, sampleUrl, tags);
+        }
+
+        public FishVoiceItem(String id, String title, String gender, String locale,
+                             String region, String flag, long taskCount, long likeCount,
+                             boolean isOfficial, String sampleUrl, List<String> tags) {
             this.id = id == null ? "" : id.trim();
             this.title = title == null || title.trim().isEmpty() ? "Fish Voice" : title.trim();
             this.gender = "Female".equalsIgnoreCase(gender) ? "Female" : "Male";
@@ -90,6 +98,8 @@ public final class FishVoiceStore {
             this.region = region == null || region.trim().isEmpty() ? "English (US)" : region.trim();
             this.flag = flag == null || flag.trim().isEmpty() ? "🌐" : flag.trim();
             this.taskCount = Math.max(0L, taskCount);
+            this.likeCount = Math.max(0L, likeCount);
+            this.isOfficial = isOfficial;
             this.sampleUrl = sampleUrl == null ? "" : sampleUrl.trim();
             this.tags = tags == null ? Collections.<String>emptyList() : tags;
         }
@@ -121,6 +131,8 @@ public final class FishVoiceStore {
                 obj.put("region", region);
                 obj.put("flag", flag);
                 obj.put("taskCount", taskCount);
+                obj.put("likeCount", likeCount);
+                obj.put("isOfficial", isOfficial);
                 obj.put("sampleUrl", sampleUrl);
                 JSONArray arr = new JSONArray();
                 for (String t : tags) arr.put(t);
@@ -139,6 +151,8 @@ public final class FishVoiceStore {
             String region = obj.optString("region", "English (US)");
             String flag = obj.optString("flag", "🌐");
             long taskCount = obj.optLong("taskCount", obj.optLong("task_count", 0L));
+            long likeCount = obj.optLong("likeCount", obj.optLong("like_count", 0L));
+            boolean isOfficial = obj.optBoolean("isOfficial", false);
             String sampleUrl = obj.optString("sampleUrl", "");
             ArrayList<String> tagList = new ArrayList<>();
             JSONArray arr = obj.optJSONArray("tags");
@@ -148,7 +162,7 @@ public final class FishVoiceStore {
                     if (!t.isEmpty()) tagList.add(t);
                 }
             }
-            return new FishVoiceItem(id, title, gender, locale, region, flag, taskCount, sampleUrl, tagList);
+            return new FishVoiceItem(id, title, gender, locale, region, flag, taskCount, likeCount, isOfficial, sampleUrl, tagList);
         }
     }
 
@@ -166,6 +180,13 @@ public final class FishVoiceStore {
 
     public static SearchPage fetchLiveModels(Context context, String query, String sortBy,
                                              String languageCode, String tagFilter,
+                                             int pageNumber, int pageSize) throws IOException {
+        return fetchLiveModels(context, query, sortBy, languageCode, tagFilter, false, false, pageNumber, pageSize);
+    }
+
+    public static SearchPage fetchLiveModels(Context context, String query, String sortBy,
+                                             String languageCode, String tagFilter,
+                                             boolean licensedOnly, boolean selfOnly,
                                              int pageNumber, int pageSize) throws IOException {
         SharedPreferences sp = prefs(context);
         String apiKey = sp == null ? "" : sp.getString(
@@ -186,6 +207,12 @@ public final class FishVoiceStore {
         }
         if (!TextUtils.isEmpty(tagFilter)) {
             uri.appendQueryParameter("tag", tagFilter.trim());
+        }
+        if (licensedOnly) {
+            uri.appendQueryParameter("licensed", "true");
+        }
+        if (selfOnly) {
+            uri.appendQueryParameter("self", "true");
         }
 
         Request.Builder reqBuilder = new Request.Builder()
@@ -212,7 +239,9 @@ public final class FishVoiceStore {
                     if (item != null) parsed.add(item);
                 }
             }
-            boolean hasMore = (pageNumber * pageSize) < total && !parsed.isEmpty();
+            boolean hasMore = root.has("has_more")
+                    ? root.optBoolean("has_more", false)
+                    : ((pageNumber * pageSize) < total && !parsed.isEmpty());
             return new SearchPage(parsed, total, hasMore);
         } catch (JSONException e) {
             throw new IOException("Invalid Fish Audio catalog response.", e);
@@ -228,6 +257,11 @@ public final class FishVoiceStore {
         if (title.isEmpty()) title = "Voice " + id.substring(0, Math.min(6, id.length()));
         String description = obj.optString("description", "").trim();
         long taskCount = obj.optLong("task_count", 0L);
+        long likeCount = obj.optLong("like_count", 0L);
+        JSONObject authorObj = obj.optJSONObject("author");
+        String authorName = authorObj != null ? authorObj.optString("nickname", "") : "";
+        boolean isOfficial = obj.optBoolean("licensed", false)
+                || authorName.toLowerCase(Locale.ROOT).contains("fish");
 
         ArrayList<String> tags = new ArrayList<>();
         JSONArray tagsArr = obj.optJSONArray("tags");
@@ -280,6 +314,8 @@ public final class FishVoiceStore {
                 localeRegionFlag[1],
                 localeRegionFlag[2],
                 taskCount,
+                likeCount,
+                isOfficial,
                 sampleUrl,
                 tags
         );
@@ -315,8 +351,14 @@ public final class FishVoiceStore {
                 + TextUtils.join(" ", tags == null ? Collections.<String>emptyList() : tags))
                 .toLowerCase(Locale.ROOT);
 
-        boolean hasHi = languages.contains("hi") || blob.contains("hindi") || blob.contains("indian") || blob.contains("india");
-        if (hasHi) return new String[]{"hi-IN", "Hindi & Indian", "🇮🇳"};
+        boolean hasPa = languages.contains("pa") || blob.contains("punjabi") || blob.contains("panjabi");
+        if (hasPa) return new String[]{"pa-IN", "Punjabi", "🇮🇳"};
+
+        boolean hasHi = languages.contains("hi") || blob.contains("hindi");
+        if (hasHi) return new String[]{"hi-IN", "Hindi", "🇮🇳"};
+
+        boolean hasEnIn = blob.contains("indian") || blob.contains("india");
+        if (hasEnIn) return new String[]{"en-IN", "English (India)", "🇮🇳"};
 
         boolean hasJa = languages.contains("ja") || blob.contains("japanese") || blob.contains("japan") || blob.contains("anime");
         if (hasJa) return new String[]{"ja-JP", "Japanese", "🇯🇵"};

@@ -60,15 +60,15 @@ public class CloudTtsClientsTest {
                 CloudTtsClients.defaultModel(CloudTtsClients.RIME));
         assertEquals(CloudTtsClients.FISH_FREE,
                 CloudTtsClients.defaultModel(CloudTtsClients.FISH));
-        assertEquals("S2.1 Pro Free",
+        assertEquals("S3 Pro Free",
                 CloudTtsClients.modelLabel(CloudTtsClients.FISH, CloudTtsClients.FISH_FREE));
         assertEquals("Unlimited/mo",
                 CloudTtsClients.quotaLabel(CloudTtsClients.FISH, CloudTtsClients.FISH_FREE));
-        assertEquals("S2.1 Pro",
+        assertEquals("S3 Pro Free",
                 CloudTtsClients.modelLabel(CloudTtsClients.FISH, CloudTtsClients.FISH_PRO));
-        assertEquals("Paid credits",
+        assertEquals("Unlimited/mo",
                 CloudTtsClients.quotaLabel(CloudTtsClients.FISH, CloudTtsClients.FISH_PRO));
-        assertEquals("83 languages • English, Hindi",
+        assertEquals("68 languages • English, Hindi",
                 CloudTtsClients.languageLabel(CloudTtsClients.FISH, CloudTtsClients.FISH_FREE));
     }
 

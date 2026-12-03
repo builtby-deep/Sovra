@@ -44,7 +44,7 @@
                 android:id="@+id/tv_catalog_count"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Live Catalog • s2.1-pro-free"
+                android:text="Live Catalog • s3-pro-free"
                 android:textColor="#64748B"
                 android:textSize="11sp" />
         </LinearLayout>

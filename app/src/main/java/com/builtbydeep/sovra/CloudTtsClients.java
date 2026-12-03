@@ -32,8 +32,8 @@ public final class CloudTtsClients {
     public static final String SPEECHIFY_32 = "simba-3.2";
     public static final String ELEVEN_FLASH = "eleven_flash_v2_5";
     public static final String ELEVEN_V3 = "eleven_v3";
-    public static final String FISH_FREE = "s2.1-pro-free";
-    public static final String FISH_PRO = "s2.1-pro";
+    public static final String FISH_FREE = "s3-pro-free";
+    public static final String FISH_PRO = "s3-pro";
 
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
@@ -84,7 +84,7 @@ public final class CloudTtsClients {
         if (ELEVENLABS.equals(providerId)) return ELEVEN_V3.equals(modelId) ? "Eleven v3" : "Flash v2.5";
         if (WITAI.equals(providerId)) return "Wit.ai";
         if (CAPCUT.equals(providerId)) return "CapCut / TikTok";
-        if (FISH.equals(providerId)) return FISH_FREE.equals(modelId) ? "S2.1 Pro Free" : "S2.1 Pro";
+        if (FISH.equals(providerId)) return FishRemoteConfig.getDisplayName();
         if (CARTESIA.equals(providerId)) return "Sonic-3";
         if (GRADIUM.equals(providerId)) return "Gradium Neural";
         if (CLOUDFLARE.equals(providerId)) return "Aura-2";
@@ -96,7 +96,7 @@ public final class CloudTtsClients {
         if (SPEECHIFY.equals(providerId)) return SPEECHIFY_32.equals(modelId) ? "500K/mo" : "333K/mo";
         if (ELEVENLABS.equals(providerId)) return ELEVEN_V3.equals(modelId) ? "10K/mo" : "20K/mo";
         if (WITAI.equals(providerId) || CAPCUT.equals(providerId)) return "Unlimited/mo";
-        if (FISH.equals(providerId)) return FISH_FREE.equals(modelId) ? "Unlimited/mo" : "Paid credits";
+        if (FISH.equals(providerId)) return "Unlimited/mo";
         if (CARTESIA.equals(providerId)) return "20K/mo";
         if (GRADIUM.equals(providerId)) return "45K/mo";
         if (CLOUDFLARE.equals(providerId)) return "10K Neurons/day";
@@ -108,7 +108,7 @@ public final class CloudTtsClients {
         if (SPEECHIFY.equals(providerId)) return SPEECHIFY_32.equals(modelId) ? "English only" : "48 languages • English, Hindi";
         if (WITAI.equals(providerId)) return "8 curated English voices";
         if (CAPCUT.equals(providerId)) return "26 Creator & Character voices";
-        if (FISH.equals(providerId)) return "83 languages • English, Hindi";
+        if (FISH.equals(providerId)) return FishRemoteConfig.getLanguagesLabel();
         if (CARTESIA.equals(providerId)) return "42 languages • English, Hindi";
         if (GRADIUM.equals(providerId)) return "Ultra-low latency multilingual";
         if (CLOUDFLARE.equals(providerId)) return "12 Deepgram Aura-2 voices";
@@ -134,7 +134,7 @@ public final class CloudTtsClients {
         if (CARTESIA.equals(providerId)) return 20000;
         if (GRADIUM.equals(providerId)) return 45000;
         if (CLOUDFLARE.equals(providerId)) return 10000;
-        if (FISH.equals(providerId)) return 50000;
+        if (FISH.equals(providerId)) return 0;
         return 0;
     }
 
@@ -148,9 +148,9 @@ public final class CloudTtsClients {
                 int boundary = -1;
                 for (int i = end; i > Math.max(0, end - 250); i--) {
                     if (Character.isWhitespace(remaining.charAt(i - 1))
-                            || ".!?。！？\n".indexOf(remaining.charAt(i - 1)) >= 0) {
+                            || ".!?。！？\u0964\n".indexOf(remaining.charAt(i - 1)) >= 0) {
                         boundary = i;
-                        if (".!?。！？\n".indexOf(remaining.charAt(i - 1)) >= 0) break;
+                        if (".!?。！？\u0964\n".indexOf(remaining.charAt(i - 1)) >= 0) break;
                     }
                 }
                 if (boundary > 0) end = boundary;

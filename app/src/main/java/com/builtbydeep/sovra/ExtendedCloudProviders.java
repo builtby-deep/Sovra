@@ -160,10 +160,18 @@ public final class ExtendedCloudProviders {
         }
     }
 
-    // 2. Fish Audio (OpenAudio S1 / Speech-1.6)
+    // 2. Fish Audio S3 Pro Free (Studio WAV 44.1kHz + Wallet Shield + Concurrency Guard)
     static final class FishClient implements CloudTtsProvider {
+        private static final OkHttpClient FISH_HTTP = new OkHttpClient.Builder()
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(90, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .build();
+        private static final java.util.concurrent.Semaphore CONCURRENCY =
+                new java.util.concurrent.Semaphore(3, true);
+
         @Override public String getId() { return FISH; }
-        @Override public int getSafeChunkLimit() { return 1200; }
+        @Override public int getSafeChunkLimit() { return 1500; }
 
         @Override
         public List<Voice> fetchVoices(String apiKey) {
@@ -174,26 +182,70 @@ public final class ExtendedCloudProviders {
         public byte[] synthesize(String apiKey, String modelId, Voice voice, String text,
                                  String language, float speed, float pitch, boolean smartPunctuation)
                 throws IOException {
+            // Hard Wallet Shield: strictly enforce -free model so $1.00 credit is never billed
+            String remoteFree = FishRemoteConfig.getActiveModel();
+            String model = (remoteFree != null && remoteFree.endsWith("-free"))
+                    ? remoteFree : CloudTtsClients.FISH_FREE;
             try {
                 JSONObject body = new JSONObject();
                 body.put("text", text);
-                body.put("format", "mp3");
-                body.put("mp3_bitrate", 128);
+                body.put("format", "wav");
+                body.put("sample_rate", 44100);
+                body.put("normalize", true);
+                body.put("latency", "normal");
+
+                JSONObject prosody = new JSONObject();
+                prosody.put("speed", CloudTtsClients.clamp(speed, 0.5f, 2.0f));
+                prosody.put("volume", 0);
+                prosody.put("normalize_loudness", true);
+                body.put("prosody", prosody);
+
                 if (voice != null && voice.id != null && !voice.id.isEmpty()) {
                     body.put("reference_id", voice.id);
                 }
-                String model = (modelId == null || modelId.isEmpty())
-                        ? CloudTtsClients.FISH_FREE : modelId;
+
                 Request req = new Request.Builder()
                         .url("https://api.fish.audio/v1/tts")
                         .header("Authorization", "Bearer " + apiKey)
                         .header("model", model)
                         .post(RequestBody.create(body.toString(), JSON))
                         .build();
-                try (Response res = HTTP.newCall(req).execute()) {
-                    if (!res.isSuccessful() || res.body() == null) throw new IOException("Fish Audio HTTP " + res.code());
-                    return res.body().bytes();
+
+                CONCURRENCY.acquire();
+                try {
+                    IOException lastErr = null;
+                    for (int attempt = 0; attempt < 3; attempt++) {
+                        try (Response res = FISH_HTTP.newCall(req).execute()) {
+                            if (res.isSuccessful() && res.body() != null) {
+                                byte[] data = res.body().bytes();
+                                if (data.length > 0) return data;
+                                throw new IOException("Fish Audio returned empty audio.");
+                            }
+                            int code = res.code();
+                            String errBody = res.body() == null ? "" : res.body().string().trim();
+                            if (errBody.length() > 240) errBody = errBody.substring(0, 240);
+                            if (code == 429 && attempt < 2) {
+                                try { Thread.sleep(1500L * (attempt + 1)); } catch (InterruptedException ie) {
+                                    Thread.currentThread().interrupt();
+                                    throw new IOException("Fish Audio request interrupted.", ie);
+                                }
+                                continue;
+                            }
+                            String reason = code == 401 ? "Invalid Fish API key"
+                                    : code == 402 ? "Paid model blocked or no credit"
+                                    : code == 429 ? "Fish Audio rate limited (retry later)"
+                                    : "Fish Audio HTTP " + code;
+                            lastErr = new IOException(reason + (errBody.isEmpty() ? "" : ": " + errBody));
+                            break;
+                        }
+                    }
+                    throw lastErr != null ? lastErr : new IOException("Fish Audio synthesis failed.");
+                } finally {
+                    CONCURRENCY.release();
                 }
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Fish Audio request cancelled.", ie);
             } catch (org.json.JSONException e) {
                 throw new IOException("Fish Audio request failed.", e);
             }

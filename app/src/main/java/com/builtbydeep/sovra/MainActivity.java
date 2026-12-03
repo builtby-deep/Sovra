@@ -200,6 +200,7 @@ public class MainActivity extends AppCompatActivity {
         protected void onResume() {
                 super.onResume();
                 com.builtbydeep.sovra.FishVoiceStore.init(this);
+                com.builtbydeep.sovra.FishRemoteConfig.syncAsync(this);
                 android.content.SharedPreferences sp1 = getSharedPreferences("sp1", MODE_PRIVATE);
                 if (sp1.getBoolean(com.builtbydeep.sovra.FishVoiceStore.KEY_SWITCH_TO_GENERATE, false)) {
                         sp1.edit().putBoolean(com.builtbydeep.sovra.FishVoiceStore.KEY_SWITCH_TO_GENERATE, false).apply();

@@ -58,7 +58,7 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
     private final List<FilterChipSpec> primaryChips = new ArrayList<>();
     private final List<FilterChipSpec> secondaryChips = new ArrayList<>();
 
-    private String activePrimaryId = "trending";
+    private String activePrimaryId = "official";
     private String activeSecondaryId = "all";
     private String searchQuery = "";
 
@@ -94,6 +94,7 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         FishVoiceStore.init(this);
+        FishRemoteConfig.syncAsync(this);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         setContentView(R.layout.activity_fish_voice_explorer);
 
@@ -180,13 +181,14 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
 
     private void setupChipDefinitions() {
         primaryChips.clear();
-        primaryChips.add(new FilterChipSpec("trending", "Trending 🔥", "task_count", "", "", ""));
-        primaryChips.add(new FilterChipSpec("hot", "Hot ⚡", "score", "", "", ""));
-        primaryChips.add(new FilterChipSpec("new", "New ✨", "created_at", "", "", ""));
+        primaryChips.add(new FilterChipSpec("official", "Official 🛡️", "task_count", "", "", ""));
+        primaryChips.add(new FilterChipSpec("hi_official", "Hindi Official 🇮🇳", "task_count", "hi", "", ""));
+        primaryChips.add(new FilterChipSpec("hi", "Hindi All 🇮🇳", "task_count", "hi", "", ""));
+        primaryChips.add(new FilterChipSpec("pa", "Punjabi 🇮🇳", "task_count", "pa", "", ""));
         primaryChips.add(new FilterChipSpec("en", "English 🇺🇸", "task_count", "en", "", ""));
-        primaryChips.add(new FilterChipSpec("hi", "Hindi 🇮🇳", "task_count", "hi", "", ""));
-        primaryChips.add(new FilterChipSpec("india", "India 🇮🇳", "task_count", "", "Indian", ""));
-        primaryChips.add(new FilterChipSpec("uk", "UK 🇬🇧", "task_count", "en", "British", ""));
+        primaryChips.add(new FilterChipSpec("trending", "Trending 🔥", "task_count", "", "", ""));
+        primaryChips.add(new FilterChipSpec("my_voices", "My Voices 🎙️", "created_at", "", "", ""));
+        primaryChips.add(new FilterChipSpec("new", "New ✨", "created_at", "", "", ""));
         primaryChips.add(new FilterChipSpec("ja", "Japanese 🇯🇵", "task_count", "ja", "", ""));
 
         secondaryChips.clear();
@@ -309,12 +311,11 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                     ? primary.queryBoost
                     : (effectiveQuery + " " + primary.queryBoost);
         }
-        if ("female".equals(genderFilter) && effectiveQuery.isEmpty() && primary.language.isEmpty()) {
-            effectiveQuery = "female";
-        } else if ("male".equals(genderFilter) && effectiveQuery.isEmpty() && primary.language.isEmpty()) {
-            effectiveQuery = "male";
-        }
         final String finalQuery = effectiveQuery;
+        final String effectiveTag = !TextUtils.isEmpty(primary.tagFilter) ? primary.tagFilter
+                : ("female".equals(genderFilter) ? "female" : ("male".equals(genderFilter) ? "male" : ""));
+        final boolean licensedOnly = "official".equals(primary.id) || "hi_official".equals(primary.id);
+        final boolean selfOnly = "my_voices".equals(primary.id);
 
         new Thread(() -> {
             try {
@@ -331,7 +332,9 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                             finalQuery,
                             primary.sortBy,
                             primary.language,
-                            primary.tagFilter,
+                            effectiveTag,
+                            licensedOnly,
+                            selfOnly,
                             pageCursor,
                             30
                     );
@@ -366,7 +369,7 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
                     hasMorePages = finalHasMore;
 
                     if (finalTotal > 0) {
-                        tvCatalogCount.setText(String.format(Locale.US, "%,d Live Voices • s2.1-pro-free", finalTotal));
+                        tvCatalogCount.setText(String.format(Locale.US, "%,d Live Voices • %s", finalTotal, FishRemoteConfig.getActiveModel()));
                     }
 
                     int insertStart = displayedItems.size();
@@ -435,17 +438,23 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
         new Thread(() -> {
             try {
                 CloudTtsProvider provider = CloudTtsClients.get(CloudTtsClients.FISH);
+                String previewText = item.locale.startsWith("hi")
+                        ? "नमस्ते, यह सवरा स्टूडियो की आवाज़ है।"
+                        : item.locale.startsWith("pa")
+                        ? "ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਇਹ ਸਵਰਾ ਸਟੂਡੀਓ ਦੀ ਆਵਾਜ਼ ਹੈ।"
+                        : "Hello there, this is Sovra studio voice.";
+                String previewLang = item.locale.startsWith("hi") ? "hi" : item.locale.startsWith("pa") ? "pa" : "en";
                 byte[] mp3 = provider.synthesize(
                         apiKey,
                         CloudTtsClients.FISH_FREE,
                         item.toCloudVoice(),
-                        "Hello there.",
-                        "en",
+                        previewText,
+                        previewLang,
                         1.0f,
                         1.0f,
                         true
                 );
-                File tmp = File.createTempFile("fish-preview-", ".mp3", getCacheDir());
+                File tmp = File.createTempFile("fish-preview-", ".wav", getCacheDir());
                 try (FileOutputStream fos = new FileOutputStream(tmp)) {
                     fos.write(mp3);
                 }
@@ -618,7 +627,9 @@ public class FishVoiceExplorerActivity extends AppCompatActivity {
 
             h.tvTitle.setText(item.title);
             h.tvFlag.setText(item.flag);
-            h.tvMeta.setText("s2.1-pro-free • " + item.formattedUses());
+            String badge = item.isOfficial ? "Official • " : "";
+            String likes = item.likeCount > 0 ? (" • ♥ " + item.likeCount) : "";
+            h.tvMeta.setText(badge + FishRemoteConfig.getActiveModel() + " • " + item.formattedUses() + likes);
 
             List<String> cleanTags = new ArrayList<>();
             for (String t : item.tags) {

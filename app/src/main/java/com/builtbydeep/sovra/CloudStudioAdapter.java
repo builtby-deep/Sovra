@@ -41,8 +41,9 @@ public final class CloudStudioAdapter {
         boolean multiSpeaker = settings.getBoolean("multi_speaker_tags", false);
         float silenceSeconds = settings.getFloat("silence_scale", 0.2f);
         int voiceStyle = settings.getInt("voice_style", 1);
-        boolean keepEmotion = CloudTtsClients.ELEVENLABS.equals(providerId)
-                && CloudTtsClients.ELEVEN_V3.equals(modelId) && emotion;
+        boolean keepEmotion = ((CloudTtsClients.ELEVENLABS.equals(providerId)
+                && CloudTtsClients.ELEVEN_V3.equals(modelId))
+                || CloudTtsClients.FISH.equals(providerId)) && emotion;
         CloudTtsProvider.Voice secondary = findSecondary(primary, availableVoices);
         if (multiSpeaker && secondary == null) {
             Matcher secondSpeaker = SPEAKER_TAG.matcher(text);
@@ -152,7 +153,7 @@ public final class CloudStudioAdapter {
                                 normalizeLanguage(segment.voice.locale), segment.speed, segment.pitch,
                                 smartPunctuation, segment.voiceStyle);
                     }
-                    DecodedAudio decoded = decodeMp3(context, audio);
+                    DecodedAudio decoded = decodeAudio(context, audio);
                     if (sampleRate == 0) sampleRate = decoded.sampleRate;
                     if (sampleRate != decoded.sampleRate) {
                         throw new IOException("Cloud TTS changed its audio sample rate.");
@@ -161,7 +162,8 @@ public final class CloudStudioAdapter {
                         float gap = Math.max(0.0f, Math.min(3.0f, silenceSeconds));
                         if (smartPunctuation && gap > 0.001f && (CloudTtsClients.RIME.equals(providerId)
                                 && CloudTtsClients.RIME_CODA.equals(modelId)
-                                || CloudTtsClients.ELEVENLABS.equals(providerId))) {
+                                || CloudTtsClients.ELEVENLABS.equals(providerId)
+                                || CloudTtsClients.FISH.equals(providerId))) {
                             pcm.write(new byte[Math.round(sampleRate * gap) * 2]);
                         }
                     }
@@ -223,6 +225,56 @@ public final class CloudStudioAdapter {
         Calendar calendar = Calendar.getInstance();
         return String.format(Locale.US, "%04d-%02d", calendar.get(Calendar.YEAR),
                 calendar.get(Calendar.MONTH) + 1);
+    }
+
+    private static DecodedAudio decodeAudio(Context context, byte[] audioBytes) throws IOException {
+        DecodedAudio wav = tryDecodeWav(audioBytes);
+        if (wav != null) return wav;
+        return decodeMp3(context, audioBytes);
+    }
+
+    private static DecodedAudio tryDecodeWav(byte[] wav) {
+        if (wav == null || wav.length < 44) return null;
+        if (wav[0] != 'R' || wav[1] != 'I' || wav[2] != 'F' || wav[3] != 'F'
+                || wav[8] != 'W' || wav[9] != 'A' || wav[10] != 'V' || wav[11] != 'E') {
+            return null;
+        }
+        ByteBuffer bb = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN);
+        int pos = 12;
+        int sampleRate = 44100;
+        int channels = 1;
+        int bitsPerSample = 16;
+        int audioFormat = 1;
+        while (pos + 8 <= wav.length) {
+            int id0 = wav[pos], id1 = wav[pos + 1], id2 = wav[pos + 2], id3 = wav[pos + 3];
+            int chunkSize = bb.getInt(pos + 4);
+            int dataStart = pos + 8;
+            if (id0 == 'f' && id1 == 'm' && id2 == 't' && id3 == ' ' && dataStart + 16 <= wav.length) {
+                audioFormat = bb.getShort(dataStart) & 0xFFFF;
+                channels = bb.getShort(dataStart + 2) & 0xFFFF;
+                sampleRate = bb.getInt(dataStart + 4);
+                bitsPerSample = bb.getShort(dataStart + 14) & 0xFFFF;
+            } else if (id0 == 'd' && id1 == 'a' && id2 == 't' && id3 == 'a') {
+                int len = (chunkSize > 0 && dataStart + chunkSize <= wav.length)
+                        ? chunkSize : (wav.length - dataStart);
+                if (len <= 0) return null;
+                if (audioFormat == 1 && channels == 1 && bitsPerSample == 16) {
+                    byte[] pcmOut = new byte[len];
+                    System.arraycopy(wav, dataStart, pcmOut, 0, len);
+                    return new DecodedAudio(pcmOut, sampleRate > 0 ? sampleRate : 44100);
+                }
+                int enc = (audioFormat == 3 && bitsPerSample == 32)
+                        ? android.media.AudioFormat.ENCODING_PCM_FLOAT
+                        : android.media.AudioFormat.ENCODING_PCM_16BIT;
+                ByteArrayOutputStream mono = new ByteArrayOutputStream();
+                ByteBuffer slice = ByteBuffer.wrap(wav, dataStart, len).order(ByteOrder.LITTLE_ENDIAN);
+                appendMonoPcm(mono, slice, channels, enc);
+                return new DecodedAudio(mono.toByteArray(), sampleRate > 0 ? sampleRate : 44100);
+            }
+            if (chunkSize < 0) break;
+            pos = dataStart + chunkSize + (chunkSize & 1);
+        }
+        return null;
     }
 
     private static DecodedAudio decodeMp3(Context context, byte[] mp3Bytes) throws IOException {

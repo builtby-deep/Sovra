@@ -364,10 +364,16 @@ public class ModelsFragmentActivity extends Fragment {
 					((com.google.android.material.card.MaterialCardView) v.findViewById(R.id.cardview8))
 							.setCardBackgroundColor(android.graphics.Color.parseColor("#1C3D33"));
 					com.builtbydeep.sovra.FishVoiceStore.init(context);
-                                        String selectedCloudModel = sp1.getString(
-                                                        com.builtbydeep.sovra.CloudTtsClients.getSelectedModelPreference(cloudProviderId),
-                                                        com.builtbydeep.sovra.CloudTtsClients.defaultModel(cloudProviderId));
                                         boolean isFishCard = com.builtbydeep.sovra.CloudTtsClients.FISH.equals(cloudProviderId);
+                                        String selectedCloudModel = isFishCard
+                                                        ? com.builtbydeep.sovra.CloudTtsClients.FISH_FREE
+                                                        : sp1.getString(
+                                                                        com.builtbydeep.sovra.CloudTtsClients.getSelectedModelPreference(cloudProviderId),
+                                                                        com.builtbydeep.sovra.CloudTtsClients.defaultModel(cloudProviderId));
+                                        if (isFishCard) {
+                                                sp1.edit().putString(com.builtbydeep.sovra.CloudTtsClients.getSelectedModelPreference(cloudProviderId),
+                                                                com.builtbydeep.sovra.CloudTtsClients.FISH_FREE).apply();
+                                        }
                                         txtModelSub.setText(com.builtbydeep.sovra.CloudTtsClients.WITAI.equals(cloudProviderId)
                                                         ? "8 Curated Voices • Unlimited/mo"
                                                         : (isFishCard ? "2M+ Live Voices • " : "")
@@ -992,7 +998,6 @@ public class ModelsFragmentActivity extends Fragment {
 	private static boolean hasMultipleCloudModels(String providerId) {
                 return com.builtbydeep.sovra.CloudTtsClients.ELEVENLABS.equals(providerId)
                                 || com.builtbydeep.sovra.CloudTtsClients.SPEECHIFY.equals(providerId)
-                                || com.builtbydeep.sovra.CloudTtsClients.FISH.equals(providerId)
                                 || com.builtbydeep.sovra.CloudTtsClients.RIME.equals(providerId);
         }
 

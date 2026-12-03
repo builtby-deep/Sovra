@@ -2042,7 +2042,9 @@ if (autoStart || (finalHead < (totalFrames - 5000) && finalHead > 0)) {
 											.getSelectedModelPreference(providerId), modelId))) return;
 					String currentKey = sp1.getString(com.builtbydeep.sovra.CloudTtsClients
 							.getApiKeyPreference(providerId), "").trim();
-					if (!cacheKey.equals(providerId + "|" + modelId + "|" + currentKey.hashCode())) {
+					int currentFishRev = com.builtbydeep.sovra.CloudTtsClients.FISH.equals(providerId)
+                                ? com.builtbydeep.sovra.FishVoiceStore.getRevision(requireContext()) : 0;
+                        if (!cacheKey.equals(providerId + "|" + modelId + "|" + currentKey.hashCode() + "|" + currentFishRev)) {
 						updateCloudTtsFilters(true);
 						return;
 					}
@@ -2252,9 +2254,15 @@ if (autoStart || (finalHead < (totalFrames - 5000) && finalHead > 0)) {
 						sp1.getString("edge_voice_gender", "Female")));
 			} else if (isCloudTts) {
 				String providerId = cloudProviderFromType(activeModelType);
-				binding.voiceNameTv.setText(sp1.getString("cloud_voice_" + providerId,
+				if (com.builtbydeep.sovra.CloudTtsClients.FISH.equals(providerId)) {
+                        com.builtbydeep.sovra.FishVoiceStore.init(requireContext());
+                        String displayLabel = com.builtbydeep.sovra.FishVoiceStore.getSavedVoiceDisplayName(requireContext());
+                        binding.voiceNameTv.setText(displayLabel.isEmpty() ? "Select cloud voice" : displayLabel);
+                    } else {
+                        binding.voiceNameTv.setText(sp1.getString("cloud_voice_" + providerId,
 						"").isEmpty() ? "Select cloud voice" : sp1.getString(
 								"cloud_voice_" + providerId, ""));
+                    }
 			} else if (isSupertonic) {
 				int speakerId = sp1.getInt("active_supertonic_speaker", 0);
 				com.builtbydeep.sovra.SupertonicEngine.getInstance().setActiveSpeakerId(speakerId);
