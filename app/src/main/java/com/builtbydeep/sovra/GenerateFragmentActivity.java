@@ -113,6 +113,26 @@ public class GenerateFragmentActivity extends Fragment {
 	private volatile boolean cloudVoicesFetched;
 	private String cloudVoiceCacheKey = "";
 	private boolean suppressCloudFilterCallbacks;
+        private static final String PREF_FISH_LAST_REQ_MS = "fish_last_request_wall_ms";
+        private final android.os.Handler fishTimerHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        private final Runnable fishTimerRunnable = new Runnable() {
+                @Override public void run() {
+                        if (binding == null || !isAdded() || !isResumed() || sp1 == null) return;
+                        boolean isFish = com.builtbydeep.sovra.CloudTtsClients.FISH.equals(cloudProviderFromType(sp1.getString("active_model_type", "vits")));
+                        if (!isFish) { binding.fishTimerBadge.setVisibility(android.view.View.GONE); return; }
+                        binding.fishTimerBadge.setVisibility(android.view.View.VISIBLE);
+                        long lastReqMs = sp1.getLong(PREF_FISH_LAST_REQ_MS, 0L);
+                        int color;
+                        if (lastReqMs <= 0L) { binding.tvFishTimer.setText("0/45s"); color = android.graphics.Color.parseColor("#94A3B8"); }
+                        else {
+                                long elapsedSec = Math.max(0L, (System.currentTimeMillis() - lastReqMs) / 1000L);
+                                if (elapsedSec >= 45L) { binding.tvFishTimer.setText("45/45s"); color = android.graphics.Color.parseColor("#34D399"); }
+                                else { binding.tvFishTimer.setText(elapsedSec + "/45s"); color = android.graphics.Color.parseColor("#60A5FA"); fishTimerHandler.postDelayed(this, 1000L); }
+                        }
+                        binding.tvFishTimer.setTextColor(color);
+                        binding.ivFishTimer.setImageTintList(android.content.res.ColorStateList.valueOf(color));
+                }
+        };
 	android.media.AudioManager audioManager;
 	android.media.AudioManager.OnAudioFocusChangeListener focusListener;
 	android.media.AudioFocusRequest focusRequest;
@@ -274,7 +294,13 @@ public class GenerateFragmentActivity extends Fragment {
 					return;
 				}
 				
-				boolean isVoiceParamChanged = false;
+				boolean fishVoiceChanged = !sp1.getString("cloud_voice_" + cloudProviderId, "").equals(sp3.getString("last_cloud_voice", ""));
+                                if (com.builtbydeep.sovra.CloudTtsClients.FISH.equals(cloudProviderId) && !isGenerating && (!isAudioGeneratedForCurrentText || !inputText.equals(lastGeneratedText) || fishVoiceChanged)) {
+                                        sp1.edit().putLong(PREF_FISH_LAST_REQ_MS, System.currentTimeMillis()).apply();
+                                        fishTimerHandler.removeCallbacks(fishTimerRunnable);
+                                        fishTimerHandler.post(fishTimerRunnable);
+                                }
+                                boolean isVoiceParamChanged = false;
 				if (lastParams == null ||
 				!currentOnnxModel.equals(lastParams.onnxModel) ||
 				isEdgeTts && !sp1.getString("edge_voice", "hi-IN-SwaraNeural")
@@ -2229,7 +2255,7 @@ if (autoStart || (finalHead < (totalFrames - 5000) && finalHead > 0)) {
 
 	@Override
 	public void onResume() {
-		super.onResume();
+		super.onResume(); fishTimerHandler.removeCallbacks(fishTimerRunnable); fishTimerHandler.post(fishTimerRunnable);
 		String activeModel = sp1.getString("active_model", "");
 		String activeModelType = sp1.getString("active_model_type", "vits");
 		int activeSpeakerCount = sp1.getInt("active_speaker_count", 1);

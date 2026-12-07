@@ -387,13 +387,10 @@ public class ModelsFragmentActivity extends Fragment {
                                         tuneIcon.setImageResource(R.drawable.icon_tune);
                                         tuneIcon.setContentDescription("Choose cloud sub-model");
                                         selectIv.setVisibility(isActiveModel ? android.view.View.VISIBLE : android.view.View.GONE);
-                                        useRemoveTv.setText(isFishCard ? "Explore" : "Use Voice");
+                                        useRemoveTv.setText((isFishCard && isActiveModel) ? "Explore" : "Use Voice");
                                         btnUseVoice.setCardBackgroundColor(android.graphics.Color.parseColor(
                                                         isActiveModel ? "#1C3D33" : "#1D61FF"));
-                                        if (isFishCard) {
-                                                v.setOnClickListener(cardView -> context.startActivity(
-                                                                new android.content.Intent(context, com.builtbydeep.sovra.FishVoiceExplorerActivity.class)));
-                                        }
+                                        if (isFishCard && isActiveModel) { v.setOnClickListener(cardView -> context.startActivity(new android.content.Intent(context, com.builtbydeep.sovra.FishVoiceExplorerActivity.class))); } else { v.setOnClickListener(null); v.setClickable(false); }
 				} else if (isEdgeTts) {
 					((android.widget.TextView) v.findViewById(R.id.onnx_tv)).setText("CLOUD");
 					((android.widget.TextView) v.findViewById(R.id.json_tv)).setText("ONLINE");
@@ -509,7 +506,7 @@ public class ModelsFragmentActivity extends Fragment {
 						android.widget.Toast.makeText(context, "Please wait, audio generation in progress...", android.widget.Toast.LENGTH_SHORT).show();
 						try { com.builtbydeep.sovra.KokoroEngine.getInstance().cancel(); } catch (Throwable ignored) {} try { com.builtbydeep.sovra.VoiceEngine.getInstance().cancel(); } catch (Throwable ignored) {} try { com.builtbydeep.sovra.SupertonicEngine.getInstance().cancel(); } catch (Throwable ignored) {} return;
 					}
-					if (com.builtbydeep.sovra.CloudTtsClients.FISH.equals(capturedCloudProvider)) {
+					if (com.builtbydeep.sovra.CloudTtsClients.FISH.equals(capturedCloudProvider) && isActiveModelFinal) {
                                                 context.startActivity(new android.content.Intent(context, com.builtbydeep.sovra.FishVoiceExplorerActivity.class));
                                                 return;
                                         }
