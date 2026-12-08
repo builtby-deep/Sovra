@@ -93,6 +93,18 @@
 			android:textStyle="bold"
 			android:textColor="#94A3B8"
 			android:letterSpacing="0.05" />
+                <TextView
+                        android:id="@+id/tv_fish_quota"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_alignParentEnd="true"
+                        android:layout_alignBaseline="@id/textview55"
+                        android:text="0.0/45"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="#94A3B8"
+                        android:letterSpacing="0.05"
+                        android:visibility="gone" />
 	</RelativeLayout>
 
 	<!-- Input Text Box -->
@@ -128,7 +140,7 @@
 					android:id="@+id/et_input"
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:paddingBottom="64dp"
+					android:paddingBottom="68dp"
 					android:textSize="16sp"
 					android:textColor="#F1F5F9"
 					android:hint="Write something to convert into audio..."
@@ -140,9 +152,20 @@
 					android:paddingStart="16dp"
 					android:paddingEnd="16dp" />
 			</ScrollView>
-			
-			<com.google.android.material.card.MaterialCardView android:id="@+id/fish_timer_badge" android:layout_width="wrap_content" android:layout_height="40dp" android:layout_gravity="bottom|start" android:layout_marginStart="14dp" android:layout_marginBottom="18dp" android:visibility="gone" app:cardBackgroundColor="#252A40" app:cardCornerRadius="10dp" app:strokeColor="#334155" app:strokeWidth="1dp" app:cardElevation="0dp"><LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="10dp"><ImageView android:id="@+id/iv_fish_timer" android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/icon_history" android:scaleType="fitCenter" app:tint="#94A3B8" /><TextView android:id="@+id/tv_fish_timer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="5dp" android:text="0/45s" android:textColor="#94A3B8" android:textSize="12sp" android:textStyle="bold" /></LinearLayout></com.google.android.material.card.MaterialCardView>
-<LinearLayout
+<TextView
+                            android:id="@+id/tv_fish_bytes"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="bottom|start"
+                            android:layout_marginStart="16dp"
+                            android:layout_marginBottom="30dp"
+                            android:text="0/1500"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:textColor="#94A3B8"
+                            android:letterSpacing="0.05"
+                            android:visibility="gone" />
+                    <LinearLayout
 				android:id="@+id/input_quick_actions"
 				android:layout_width="wrap_content"
 				android:layout_height="44dp"

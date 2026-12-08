@@ -113,27 +113,129 @@ public class GenerateFragmentActivity extends Fragment {
 	private volatile boolean cloudVoicesFetched;
 	private String cloudVoiceCacheKey = "";
 	private boolean suppressCloudFilterCallbacks;
-        private static final String PREF_FISH_LAST_REQ_MS = "fish_last_request_wall_ms";
-        private final android.os.Handler fishTimerHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-        private final Runnable fishTimerRunnable = new Runnable() {
-                @Override public void run() {
-                        if (binding == null || !isAdded() || !isResumed() || sp1 == null) return;
-                        boolean isFish = com.builtbydeep.sovra.CloudTtsClients.FISH.equals(cloudProviderFromType(sp1.getString("active_model_type", "vits")));
-                        if (!isFish) { binding.fishTimerBadge.setVisibility(android.view.View.GONE); return; }
-                        binding.fishTimerBadge.setVisibility(android.view.View.VISIBLE);
-                        long lastReqMs = sp1.getLong(PREF_FISH_LAST_REQ_MS, 0L);
-                        int color;
-                        if (lastReqMs <= 0L) { binding.tvFishTimer.setText("0/45s"); color = android.graphics.Color.parseColor("#94A3B8"); }
-                        else {
-                                long elapsedSec = Math.max(0L, (System.currentTimeMillis() - lastReqMs) / 1000L);
-                                if (elapsedSec >= 45L) { binding.tvFishTimer.setText("45/45s"); color = android.graphics.Color.parseColor("#34D399"); }
-                                else { binding.tvFishTimer.setText(elapsedSec + "/45s"); color = android.graphics.Color.parseColor("#60A5FA"); fishTimerHandler.postDelayed(this, 1000L); }
-                        }
-                        binding.tvFishTimer.setTextColor(color);
-                        binding.ivFishTimer.setImageTintList(android.content.res.ColorStateList.valueOf(color));
+        private static final String PREF_FISH_DAY = "fish_quota_day_v3";
+        private static final String PREF_FISH_KEY_SIG = "fish_quota_key_sig_v3";
+        private static final String PREF_FISH_USED_SEC = "fish_quota_used_sec_v3";
+        private static final int FISH_BYTE_SOFT_LIMIT = 1500;
+        private static final float FISH_DAILY_QUOTA_SEC = 2700f;
+        private android.content.SharedPreferences.OnSharedPreferenceChangeListener fishPrefListener;
+        private android.text.TextWatcher fishByteTextWatcher;
+
+        private boolean isFishActive() {
+                if (sp1 == null) return false;
+                String activeType = sp1.getString("active_model_type", "vits");
+                return com.builtbydeep.sovra.CloudTtsClients.FISH.equals(cloudProviderFromType(activeType));
+        }
+
+        private String getCurrentFishQuotaDay() {
+                return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+        }
+
+        private String getCurrentFishKeySig() {
+                if (sp1 == null) return "0:0";
+                String keyPref = com.builtbydeep.sovra.CloudTtsClients.getApiKeyPreference(com.builtbydeep.sovra.CloudTtsClients.FISH);
+                String rawKey = sp1.getString(keyPref, "").trim();
+                return rawKey.hashCode() + ":" + rawKey.length();
+        }
+
+        private float getExactFishUsedSec() {
+                if (sp1 == null) return 0f;
+                String today = getCurrentFishQuotaDay();
+                String keySig = getCurrentFishKeySig();
+                String savedDay = sp1.getString(PREF_FISH_DAY, "");
+                String savedSig = sp1.getString(PREF_FISH_KEY_SIG, "");
+                if (!today.equals(savedDay) || !keySig.equals(savedSig)) {
+                        sp1.edit()
+                                .putString(PREF_FISH_DAY, today)
+                                .putString(PREF_FISH_KEY_SIG, keySig)
+                                .putFloat(PREF_FISH_USED_SEC, 0f)
+                                .apply();
+                        return 0f;
                 }
-        };
-	android.media.AudioManager audioManager;
+                return Math.max(0f, sp1.getFloat(PREF_FISH_USED_SEC, 0f));
+        }
+
+        private void recordExactFishAudioDuration(byte[] pcmData, int sampleRate) {
+                if (!isFishActive() || pcmData == null || pcmData.length == 0) return;
+                int safeRate = Math.max(8000, sampleRate);
+                float durationSec = pcmData.length / (float) (safeRate * 2);
+                if (durationSec <= 0f) return;
+                float updatedSec = getExactFishUsedSec() + durationSec;
+                sp1.edit()
+                        .putString(PREF_FISH_DAY, getCurrentFishQuotaDay())
+                        .putString(PREF_FISH_KEY_SIG, getCurrentFishKeySig())
+                        .putFloat(PREF_FISH_USED_SEC, updatedSec)
+                        .apply();
+                if (binding != null && isAdded()) {
+                        binding.tvFishQuota.post(this::refreshFishQuotaCounter);
+                }
+        }
+
+        private void refreshFishQuotaCounter() {
+                if (binding == null || !isAdded()) return;
+                if (!isFishActive()) {
+                        binding.tvFishQuota.setVisibility(android.view.View.GONE);
+                        return;
+                }
+                binding.tvFishQuota.setVisibility(android.view.View.VISIBLE);
+                float usedSec = getExactFishUsedSec();
+                binding.tvFishQuota.setText(String.format(java.util.Locale.US, "%.1f/45", usedSec / 60.0));
+                int color = usedSec >= FISH_DAILY_QUOTA_SEC ? 0xFFF87171 : 0xFF94A3B8;
+                binding.tvFishQuota.setTextColor(color);
+        }
+
+        private void refreshFishByteCounter() {
+                if (binding == null || !isAdded()) return;
+                if (!isFishActive()) {
+                        binding.tvFishBytes.setVisibility(android.view.View.GONE);
+                        return;
+                }
+                binding.tvFishBytes.setVisibility(android.view.View.VISIBLE);
+                CharSequence raw = binding.etInput.getText();
+                String trimmed = raw == null ? "" : raw.toString().trim();
+                int bytes = trimmed.isEmpty() ? 0 : trimmed.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                binding.tvFishBytes.setText(bytes + "/" + FISH_BYTE_SOFT_LIMIT);
+                int color = bytes > FISH_BYTE_SOFT_LIMIT ? 0xFFF87171 : 0xFF94A3B8;
+                binding.tvFishBytes.setTextColor(color);
+        }
+
+        private void refreshFishCounters() {
+                refreshFishQuotaCounter();
+                refreshFishByteCounter();
+        }
+
+        private void setupFishMonitors() {
+                if (binding == null) return;
+                if (fishByteTextWatcher != null) {
+                        binding.etInput.removeTextChangedListener(fishByteTextWatcher);
+                }
+                fishByteTextWatcher = new android.text.TextWatcher() {
+                        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                        @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                        @Override public void afterTextChanged(android.text.Editable s) {
+                                refreshFishByteCounter();
+                        }
+                };
+                binding.etInput.addTextChangedListener(fishByteTextWatcher);
+
+                if (sp1 != null) {
+                        if (fishPrefListener != null) {
+                                sp1.unregisterOnSharedPreferenceChangeListener(fishPrefListener);
+                        }
+                        final String fishKeyPref = com.builtbydeep.sovra.CloudTtsClients.getApiKeyPreference(com.builtbydeep.sovra.CloudTtsClients.FISH);
+                        fishPrefListener = (prefs, key) -> {
+                                if ("active_model_type".equals(key) || fishKeyPref.equals(key)) {
+                                        if (binding != null && isAdded()) {
+                                                binding.tvFishQuota.post(this::refreshFishCounters);
+                                        }
+                                }
+                        };
+                        sp1.registerOnSharedPreferenceChangeListener(fishPrefListener);
+                }
+                refreshFishCounters();
+        }
+        private static final String PREF_FISH_LAST_REQ_MS = "fish_last_request_wall_ms";
+android.media.AudioManager audioManager;
 	android.media.AudioManager.OnAudioFocusChangeListener focusListener;
 	android.media.AudioFocusRequest focusRequest;
 	
@@ -220,6 +322,7 @@ public class GenerateFragmentActivity extends Fragment {
 			binding.etInput.setSelection(cursor);
 		});
 		binding.btnClearText.setOnClickListener(view -> binding.etInput.setText(""));
+                    setupFishMonitors();
 		
 		binding.btnGenerate.setOnClickListener(new View.OnClickListener() {
 			@Override
@@ -297,8 +400,6 @@ public class GenerateFragmentActivity extends Fragment {
 				boolean fishVoiceChanged = !sp1.getString("cloud_voice_" + cloudProviderId, "").equals(sp3.getString("last_cloud_voice", ""));
                                 if (com.builtbydeep.sovra.CloudTtsClients.FISH.equals(cloudProviderId) && !isGenerating && (!isAudioGeneratedForCurrentText || !inputText.equals(lastGeneratedText) || fishVoiceChanged)) {
                                         sp1.edit().putLong(PREF_FISH_LAST_REQ_MS, System.currentTimeMillis()).apply();
-                                        fishTimerHandler.removeCallbacks(fishTimerRunnable);
-                                        fishTimerHandler.post(fishTimerRunnable);
                                 }
                                 boolean isVoiceParamChanged = false;
 				if (lastParams == null ||
@@ -798,6 +899,7 @@ public class GenerateFragmentActivity extends Fragment {
 									lastGeneratedPcmBytes = isEdgeTts ? finalPcmBytes : 0;
 									lastGeneratedSampleRate = finalSampleRate;
 									isAudioGeneratedForCurrentText = true;
+                                                                  if (!isEdgeTts) { recordExactFishAudioDuration(finalPcm, finalSampleRate); }
 									lastParams = params;
 									
 									binding.layoutIdleState.setVisibility(android.view.View.GONE);
@@ -2254,8 +2356,27 @@ if (autoStart || (finalHead < (totalFrames - 5000) && finalHead > 0)) {
 	}
 
 	@Override
+        public void onDestroyView() {
+                if (binding != null && fishByteTextWatcher != null) {
+                        binding.etInput.removeTextChangedListener(fishByteTextWatcher);
+                        fishByteTextWatcher = null;
+                }
+                if (sp1 != null && fishPrefListener != null) {
+                        sp1.unregisterOnSharedPreferenceChangeListener(fishPrefListener);
+                        fishPrefListener = null;
+                }
+                super.onDestroyView();
+        }
+
+         {
+                super.onHiddenChanged(hidden);
+                if (!hidden) refreshFishCounters();
+        }
+
+        @Override
 	public void onResume() {
-		super.onResume(); fishTimerHandler.removeCallbacks(fishTimerRunnable); fishTimerHandler.post(fishTimerRunnable);
+		super.onResume();
+                refreshFishCounters();
 		String activeModel = sp1.getString("active_model", "");
 		String activeModelType = sp1.getString("active_model_type", "vits");
 		int activeSpeakerCount = sp1.getInt("active_speaker_count", 1);
