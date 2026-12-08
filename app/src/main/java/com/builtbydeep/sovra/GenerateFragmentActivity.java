@@ -2368,7 +2368,7 @@ if (autoStart || (finalHead < (totalFrames - 5000) && finalHead > 0)) {
                 super.onDestroyView();
         }
 
-         @Override
+         @Override
         public void onHiddenChanged(boolean hidden) {
                 super.onHiddenChanged(hidden);
                 if (!hidden) refreshFishCounters();
